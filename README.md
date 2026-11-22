@@ -135,24 +135,21 @@ npm run test
 
 These commands require the corresponding scripts and testing configuration to be present.
 
-## Auth session and logout
+## Authentication and protected routes
 
-The shared `@supabase/supabase-js` browser client persists the session in
-browser local storage and automatically refreshes tokens. A page reload on the
-same origin restores the valid session when browser storage is available.
+`/login` is public. `/dashboard` and `/beneficiaries/new` require a verified
+Supabase user. Both pages mount the existing logout control in the workspace header.
 
-When the authenticated workspace layout is available, render `<LogoutButton />`
-from `src/features/auth/logout-button.tsx` in its header or navigation. The
-current routes are `/` and `/login`, so the logout control has no workspace
-header to mount into yet. The AID-31 success flow already navigates to
-`/dashboard`.
+The shared browser client and request-scoped server client use `@supabase/ssr`
+with the same cookies and existing public Supabase configuration. Next.js Proxy
+propagates refreshed or cleared cookies to the browser. The protected page shell
+verifies the user with `auth.getUser()` before rendering. Users with sessions
+from the earlier browser local storage setup sign in once to start a cookie-backed
+session. [Supabase SSR guidance](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs)
 
-For server-side route protection in AID-33, replace the browser client's factory
-with `createBrowserClient` from `@supabase/ssr` and add a request-scoped
-`createServerClient`. Both clients should share the cookie-backed session. Use
-Next.js `proxy.ts` to refresh tokens and propagate updated cookies to the request
-and response. Verify identity on the server with `auth.getClaims()` before
-granting access to protected pages or data. [Supabase's Next.js SSR guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs)
+When adding protected data access or mutations, verify the user at the point of
+access and use trusted database records for Coordinator and Volunteer permissions.
+The login form selector is visual only.
 
 ## Available Commands
 
