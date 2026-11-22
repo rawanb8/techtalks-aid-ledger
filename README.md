@@ -159,6 +159,7 @@ When the team is ready, install the browser using:
 npx playwright install chromium
 ```
 
+
 ## Project Folder Structure
 
 The following structure represents the planned AidLedger architecture.
@@ -195,7 +196,10 @@ techtalks-aid-ledger/
 │   └── types/                      # Shared TypeScript types
 │
 ├── supabase/
-│   ├── functions/                  # Supabase Edge Functions
+│   ├── functions/                   # Supabase Edge Functions
+        ├── deno.json  
+        └── register-beneficiary/
+            └── index.ts              
 │   ├── migrations/                 # SQL database migrations
 │   └── tests/                      # Backend/database tests
 │
@@ -225,6 +229,44 @@ techtalks-aid-ledger/
 ├── tsconfig.json
 └── README.md
 ```
+### Supabase Edge Functions — Local Development
+
+AidLedger uses Supabase Edge Functions, written in TypeScript and executed using Deno, for protected backend operations.
+
+**Prerequisites**
+- Install Deno 2.x.
+- Install the official Deno VS Code extension.
+- Enable Deno support for `supabase/functions` in `.vscode/settings.json`.
+
+**Project structure**
+
+```text
+supabase/
+├── functions/
+│   ├── deno.json
+│   └── register-beneficiary/
+│       └── index.ts
+└── migrations/
+```
+
+**Type checking and linting**
+
+From the project root:
+
+```bash
+deno check supabase/functions/register-beneficiary/index.ts
+deno lint supabase/functions/register-beneficiary/index.ts
+```
+
+**Configuration**
+
+Edge Functions use Supabase-provided environment variables such as `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+
+Never commit secret keys or expose service-role credentials to frontend code.
+
+**Implementation status**
+
+The `register-beneficiary` Edge Function is under development. Its authentication, role authorization, database integration, duplicate detection, and API responses must be tested before it is considered complete.
 
 ### Folder Responsibilities
 
