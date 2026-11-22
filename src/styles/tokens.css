@@ -1,0 +1,177 @@
+/*
+ * AidLedger design tokens — palette "06. Sand & Teal".
+ *
+ * Two layers:
+ *   1. Primitives: raw color ramps. Never use these in components.
+ *   2. Semantic tokens: what components use (via Tailwind classes such as
+ *      bg-canvas, text-ink, bg-primary). Dark mode only swaps this layer.
+ *
+ * Neutral values (ink, surface, line, primary-soft) match the team prototype
+ * and the registration page (S1-04), so all pages look the same.
+ *
+ * Usage ratio: sand 60% (canvas, surfaces) · teal 30% (sidebar, headings,
+ * primary actions) · coral 10% (accents, highlights, the one key action).
+ *
+ * To turn on dark mode later, set data-theme="dark" on <html>.
+ */
+
+:root {
+  /* 1. Primitives ------------------------------------------------------- */
+
+  /* Sand — base #FAF5EB (sand-100) */
+  --sand-50: #fdfbf6;
+  --sand-100: #faf5eb;
+  --sand-200: #f2e9d8;
+  --sand-300: #e6d8be;
+  --sand-400: #d3bf9c;
+  --sand-500: #b9a07a;
+  --sand-600: #94795a;
+  --sand-700: #6f5a43;
+  --sand-800: #4a3c2d;
+  --sand-900: #2a2219;
+
+  /* Teal — base #285B60 (teal-600) */
+  --teal-50: #eef5f5;
+  --teal-100: #d5e6e7;
+  --teal-200: #abcdcf;
+  --teal-300: #7bafb2;
+  --teal-400: #4f8e92;
+  --teal-500: #357277;
+  --teal-600: #285b60;
+  --teal-700: #1f484c;
+  --teal-800: #17373a;
+  --teal-900: #0f2527;
+  --teal-950: #0a1a1c;
+
+  /* Coral — base #F2755C (coral-400) */
+  --coral-50: #fef1ee;
+  --coral-100: #fcddd6;
+  --coral-200: #f9bbad;
+  --coral-300: #f59a85;
+  --coral-400: #f2755c;
+  --coral-500: #e35a40;
+  --coral-600: #c2452e;
+  --coral-700: #9a3524;
+  --coral-800: #70271b;
+  --coral-900: #4a1a12;
+
+  /* Status hues */
+  --green-50: #edf7f1;
+  --green-600: #2f7d5b;
+  --green-800: #1e5540;
+  --amber-50: #fdf5e6;
+  --amber-600: #a8690f;
+  --amber-800: #6e450a;
+  --red-50: #fdeeee;
+  --red-600: #b42318;
+  --red-800: #7a1a12;
+
+  /* 2. Semantic tokens: light theme (default) ---------------------------- */
+  color-scheme: light;
+
+  /* Backgrounds */
+  --canvas: var(--sand-100);
+  --surface: #fcf7f1;
+  --surface-muted: var(--sand-200);
+  --surface-raised: #ffffff;
+  --inverse: var(--teal-600);
+  --inverse-hover: var(--teal-500);
+  --inverse-active: var(--teal-700);
+
+  /* Text */
+  --ink: #17373a;
+  --ink-muted: #4d6264;
+  --ink-subtle: #627475;
+  --on-inverse: var(--sand-100);
+  --on-inverse-muted: #bcd8da;
+
+  /* Borders */
+  --line: #eadfd5;
+  --line-strong: #dccbb4;
+  --line-inverse: var(--teal-500);
+
+  /* Brand roles */
+  --primary: var(--teal-600);
+  --primary-hover: var(--teal-700);
+  --primary-soft: #e5f1ee;
+  --primary-strong: var(--teal-700);
+  --on-primary: var(--sand-50);
+
+  --accent: var(--coral-400);
+  --accent-hover: var(--coral-500);
+  --accent-soft: var(--coral-50);
+  --accent-strong: var(--coral-700);
+  --on-accent: var(--teal-900);
+
+  /* Status roles: soft = background, strong = text/icon on soft */
+  --success-soft: var(--green-50);
+  --success-strong: var(--green-800);
+  --warning-soft: var(--amber-50);
+  --warning-strong: var(--amber-800);
+  --danger-soft: var(--red-50);
+  --danger-strong: var(--red-800);
+  --danger: var(--red-600);
+  --info-soft: var(--teal-50);
+  --info-strong: var(--teal-700);
+
+  /* Focus and decoration */
+  --focus: var(--coral-500);
+  --decor: var(--teal-600);
+  --decor-accent: var(--coral-400);
+
+  /* Elevation */
+  --shadow-card: 0 1px 2px rgb(15 37 39 / 0.05), 0 6px 20px -8px rgb(15 37 39 / 0.1);
+  --shadow-float: 0 12px 40px -12px rgb(15 37 39 / 0.3);
+}
+
+/* Dark theme: only semantic tokens change. */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --canvas: var(--teal-950);
+  --surface: #11292b;
+  --surface-muted: #173436;
+  --surface-raised: #1a3a3d;
+  --inverse: #133437;
+  --inverse-hover: var(--teal-700);
+  --inverse-active: #0d2729;
+
+  --ink: var(--sand-100);
+  --ink-muted: #b4c3c3;
+  --ink-subtle: #839596;
+  --on-inverse: var(--sand-100);
+  --on-inverse-muted: var(--teal-300);
+
+  --line: #24464a;
+  --line-strong: #2f5a5e;
+  --line-inverse: var(--teal-800);
+
+  --primary: var(--teal-300);
+  --primary-hover: var(--teal-200);
+  --primary-soft: #183c3f;
+  --primary-strong: var(--teal-200);
+  --on-primary: var(--teal-950);
+
+  --accent: var(--coral-400);
+  --accent-hover: var(--coral-300);
+  --accent-soft: #3a2420;
+  --accent-strong: var(--coral-300);
+  --on-accent: var(--teal-950);
+
+  --success-soft: #16342a;
+  --success-strong: #8fd3b0;
+  --warning-soft: #3a2c12;
+  --warning-strong: #f0c47a;
+  --danger-soft: #3d1a17;
+  --danger-strong: #f4a99f;
+  --danger: #f07a6c;
+  --info-soft: #183c3f;
+  --info-strong: var(--teal-200);
+
+  --focus: var(--coral-300);
+  --decor: var(--teal-300);
+  --decor-accent: var(--coral-400);
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 20px -8px rgb(0 0 0 / 0.45);
+  --shadow-float: 0 12px 40px -12px rgb(0 0 0 / 0.6);
+}
