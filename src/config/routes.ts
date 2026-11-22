@@ -1,0 +1,18 @@
+/**
+ * Every app URL in one place. Import from here instead of typing paths.
+ * Names follow the team prototype. /beneficiaries/register is Aya's page (S1-04),
+ * /login is Rawan's (S1-01).
+ */
+export const ROUTES = {
+  home: "/",
+  login: "/login",
+  dashboard: "/dashboard",
+  beneficiaries: "/beneficiaries",
+  registerHousehold: "/beneficiaries/register",
+  duplicates: "/duplicates",
+  distributions: "/distributions",
+  verify: "/verify",
+  reports: "/reports",
+} as const;
+
+export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];
