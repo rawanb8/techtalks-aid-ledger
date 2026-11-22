@@ -1,0 +1,51 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
+
+export function LogoutButton() {
+  const router = useRouter();
+  const submissionPending = useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
+
+  async function handleLogout() {
+    if (submissionPending.current) return;
+
+    submissionPending.current = true;
+    setIsSubmitting(true);
+    setSignOutError("");
+
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+    } catch {
+      setSignOutError("Unable to log out. Please try again.");
+      submissionPending.current = false;
+      setIsSubmitting(false);
+      return;
+    }
+
+    router.replace("/login");
+    router.refresh();
+  }
+
+  return (
+    <div>
+      <button
+        className="rounded-md border px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60"
+        type="button"
+        disabled={isSubmitting}
+        onClick={handleLogout}
+      >
+        {isSubmitting ? "Logging out…" : "Log out"}
+      </button>
+      <span className="sr-only" role="status">
+        {isSubmitting && "Logging out…"}
+      </span>
+      {signOutError && <p role="alert">{signOutError}</p>}
+    </div>
+  );
+}
