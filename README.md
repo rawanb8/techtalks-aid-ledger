@@ -135,6 +135,25 @@ npm run test
 
 These commands require the corresponding scripts and testing configuration to be present.
 
+## Auth session and logout
+
+The shared `@supabase/supabase-js` browser client persists the session in
+browser local storage and automatically refreshes tokens. A page reload on the
+same origin restores the valid session when browser storage is available.
+
+When the authenticated workspace layout is available, render `<LogoutButton />`
+from `src/features/auth/logout-button.tsx` in its header or navigation. The
+current routes are `/` and `/login`, so the logout control has no workspace
+header to mount into yet. The AID-31 success flow already navigates to
+`/dashboard`.
+
+For server-side route protection in AID-33, replace the browser client's factory
+with `createBrowserClient` from `@supabase/ssr` and add a request-scoped
+`createServerClient`. Both clients should share the cookie-backed session. Use
+Next.js `proxy.ts` to refresh tokens and propagate updated cookies to the request
+and response. Verify identity on the server with `auth.getClaims()` before
+granting access to protected pages or data. [Supabase's Next.js SSR guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs)
+
 ## Available Commands
 
 | Command | Description |

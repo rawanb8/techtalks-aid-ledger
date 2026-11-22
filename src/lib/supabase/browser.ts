@@ -10,6 +10,11 @@ export function getSupabaseBrowserClient() {
     throw new Error("Missing public Supabase configuration.");
   }
 
-  browserClient ??= createClient(url, publicKey);
+  browserClient ??= createClient(url, publicKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+    },
+  });
   return browserClient;
 }
