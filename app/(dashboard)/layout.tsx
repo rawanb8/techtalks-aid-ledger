@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { AppShell } from "@/src/components/layout/AppShell";
+import { LogoutButton } from "@/src/features/auth/logout-button";
 
 /**
  * Shared layout for signed-in staff pages: sidebar, top bar, content.
@@ -8,5 +9,5 @@ import { AppShell } from "@/src/components/layout/AppShell";
  * The bracketed folder name does not appear in the URL.
  */
 export default function DashboardLayout({ children }: { children: ReactNode }) {
-  return <AppShell>{children}</AppShell>;
+  return <AppShell sessionActions={<LogoutButton />}>{children}</AppShell>;
 }

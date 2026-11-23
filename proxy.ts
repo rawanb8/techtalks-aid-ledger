@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ROUTES } from "@/src/config/routes";
 import { verifySupabaseUser } from "@/src/lib/supabase/server";
 
 export async function proxy(request: NextRequest) {
@@ -18,7 +19,7 @@ export async function proxy(request: NextRequest) {
 
   const response = user
     ? NextResponse.next({ request })
-    : NextResponse.redirect(new URL("/login", request.url));
+    : NextResponse.redirect(new URL(ROUTES.login, request.url));
 
   for (const cookie of authResponse.cookies.getAll()) {
     response.cookies.set(cookie);
@@ -34,5 +35,12 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/beneficiaries/new/:path*"],
+  matcher: [
+    "/dashboard/:path*",
+    "/beneficiaries/:path*",
+    "/duplicates/:path*",
+    "/distributions/:path*",
+    "/verify/:path*",
+    "/reports/:path*",
+  ],
 };

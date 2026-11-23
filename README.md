@@ -137,15 +137,16 @@ These commands require the corresponding scripts and testing configuration to be
 
 ## Authentication and protected routes
 
-`/login` is public. `/dashboard` and `/beneficiaries/new` require a verified
-Supabase user. Both pages mount the existing logout control in the workspace header.
+`/login` is public. Next.js Proxy requires a verified Supabase user for
+`/dashboard`, `/beneficiaries`, `/duplicates`, `/distributions`, `/verify`, and
+`/reports` and their subroutes, including `/beneficiaries/register`. Staff pages
+using the dashboard shell provide logout in the user menu.
 
 The shared browser client and request-scoped server client use `@supabase/ssr`
 with the same cookies and existing public Supabase configuration. Next.js Proxy
-propagates refreshed or cleared cookies to the browser. The protected page shell
-verifies the user with `auth.getUser()` before rendering. Users with sessions
-from the earlier browser local storage setup sign in once to start a cookie-backed
-session. [Supabase SSR guidance](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs)
+verifies the user with `auth.getUser()` and propagates refreshed or cleared cookies
+to the browser. Users with sessions from the earlier browser local storage setup
+sign in once to start a cookie-backed session. [Supabase SSR guidance](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs)
 
 When adding protected data access or mutations, verify the user at the point of
 access and use trusted database records for Coordinator and Volunteer permissions.
@@ -175,6 +176,9 @@ When the team is ready, install the browser using:
 npx playwright install chromium
 ```
 
+For the registration browser tests, set `PLAYWRIGHT_STAFF_EMAIL` and
+`PLAYWRIGHT_STAFF_PASSWORD` in the shell for a staff account in the configured
+development project, then run `npx playwright test beneficiary-registration`.
 
 ## Project Folder Structure
 

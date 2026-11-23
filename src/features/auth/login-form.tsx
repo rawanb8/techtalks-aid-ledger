@@ -3,6 +3,11 @@
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
+import { Alert } from "../../components/ui/Alert";
+import { Button } from "../../components/ui/Button";
+import { FormField, fieldDescribedBy } from "../../components/ui/form/FormField";
+import { Input } from "../../components/ui/form/Input";
+import { ROUTES } from "../../config/routes";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 import { LoginIcon } from "./login-icon";
 import styles from "./login.module.css";
@@ -21,17 +26,17 @@ export function LoginForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({ email: "", password: "" });
   const [signInError, setSignInError] = useState("");
-  const emailInput = useRef<HTMLInputElement>(null);
-  const passwordInput = useRef<HTMLInputElement>(null);
   const submissionPending = useRef(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submissionPending.current) return;
 
-    const emailField = emailInput.current;
-    const passwordField = passwordInput.current;
-    if (!emailField || !passwordField) return;
+    const emailField = event.currentTarget.elements.namedItem("email");
+    const passwordField = event.currentTarget.elements.namedItem("password");
+    if (!(emailField instanceof HTMLInputElement) || !(passwordField instanceof HTMLInputElement)) {
+      return;
+    }
 
     const email = emailField.value.trim();
     const password = passwordField.value;
@@ -55,7 +60,7 @@ export function LoginForm() {
       const supabase = getSupabaseBrowserClient();
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (!error) {
-        router.replace("/dashboard");
+        router.replace(ROUTES.dashboard);
         return;
       }
 
@@ -75,11 +80,11 @@ export function LoginForm() {
   return (
     <>
       <fieldset className={styles.roles} aria-describedby="login-role-note">
-        <legend className={styles.visuallyHidden}>Workspace role</legend>
+        <legend className="sr-only">Workspace role</legend>
         {roles.map(({ name, description, icon }, index) => (
           <label className={styles.role} key={name}>
             <input
-              className={styles.visuallyHidden}
+              className="sr-only"
               name="workspace-role"
               type="radio"
               value={name}
@@ -103,10 +108,9 @@ export function LoginForm() {
       </p>
 
       <form className={styles.form} method="post" noValidate onSubmit={handleSubmit}>
-        <div className={styles.field}>
-          <label htmlFor="login-email">Work email</label>
-          <input
-            ref={emailInput}
+        <FormField id="login-email" label="Work email" required error={fieldErrors.email}>
+          <Input
+            className="text-base"
             id="login-email"
             name="email"
             type="email"
@@ -116,32 +120,26 @@ export function LoginForm() {
             placeholder="you@organization.org"
             required
             readOnly={isSubmitting}
-            aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
+            invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldDescribedBy("login-email", { error: fieldErrors.email })}
             onChange={() => {
               if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: "" });
               if (signInError) setSignInError("");
             }}
           />
-          {fieldErrors.email && (
-            <p className={styles.error} id="login-email-error" role="alert">
-              {fieldErrors.email}
-            </p>
-          )}
-        </div>
-        <div className={styles.field}>
-          <label htmlFor="login-password">Password</label>
+        </FormField>
+        <FormField id="login-password" label="Password" required error={fieldErrors.password}>
           <div className={styles.passwordField}>
-            <input
-              ref={passwordInput}
+            <Input
+              className="text-base"
               id="login-password"
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               required
               readOnly={isSubmitting}
-              aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
+              invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldDescribedBy("login-password", { error: fieldErrors.password })}
               onChange={() => {
                 if (fieldErrors.password) setFieldErrors({ ...fieldErrors, password: "" });
                 if (signInError) setSignInError("");
@@ -157,23 +155,24 @@ export function LoginForm() {
               <LoginIcon name={showPassword ? "eyeOff" : "eye"} />
             </button>
           </div>
-          {fieldErrors.password && (
-            <p className={styles.error} id="login-password-error" role="alert">
-              {fieldErrors.password}
-            </p>
-          )}
-        </div>
+        </FormField>
 
-        {signInError && (
-          <p className={styles.signInError} role="alert">
-            {signInError}
-          </p>
-        )}
-        <button className={styles.submit} type="submit" disabled={isSubmitting}>
+        {signInError && <Alert tone="danger">{signInError}</Alert>}
+        <Button
+          className={styles.submit}
+          type="submit"
+          variant="accent"
+          size="lg"
+          disabled={isSubmitting}
+        >
           {isSubmitting ? "Signing in…" : "Enter workspace"}
-          {isSubmitting ? <span className={styles.spinner} /> : <LoginIcon name="arrow" />}
-        </button>
-        <span className={styles.visuallyHidden} role="status">
+          {isSubmitting ? (
+            <span className={styles.spinner} aria-hidden="true" />
+          ) : (
+            <LoginIcon name="arrow" />
+          )}
+        </Button>
+        <span className="sr-only" role="status">
           {isSubmitting && "Signing in…"}
         </span>
       </form>

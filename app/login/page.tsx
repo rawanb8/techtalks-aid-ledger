@@ -12,7 +12,7 @@ export default function LoginPage() {
   return (
     <main className={styles.page}>
       <div className={styles.brandPanel}>
-        <div className={styles.brand}>
+        <div className={`${styles.brand} font-display`}>
           <span className={styles.brandIcon}>
             <LoginIcon name="heart" />
           </span>
@@ -26,18 +26,18 @@ export default function LoginPage() {
         </div>
 
         <div className={styles.story}>
-          <p className={styles.pill}>
+          <p className={styles.storyLabel}>
             <LoginIcon name="sparkles" />
             Built for accountable aid
           </p>
-          <p className={styles.headline}>
+          <p className={`${styles.headline} font-display`}>
             Every family supported.
             <br />
             <span>Every parcel</span> tracked.
           </p>
           <p className={styles.description}>
-            A clear, secure workspace for humanitarian teams delivering support
-            where it matters most.
+            A clear, secure workspace for humanitarian teams delivering support where it matters
+            most.
           </p>
         </div>
 
@@ -58,10 +58,10 @@ export default function LoginPage() {
         <div className={styles.content}>
           <header className={styles.intro}>
             <p className={styles.eyebrow}>Welcome back</p>
-            <h1 id="login-heading">Sign in to AidLedger</h1>
-            <p className={styles.subtitle}>
-              Select your workspace role and continue securely.
-            </p>
+            <h1 id="login-heading" className="font-display">
+              Sign in to AidLedger
+            </h1>
+            <p className={styles.subtitle}>Select your workspace role and continue securely.</p>
           </header>
 
           <LoginForm />
