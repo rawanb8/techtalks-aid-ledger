@@ -148,9 +148,22 @@ verifies the user with `auth.getUser()` and propagates refreshed or cleared cook
 to the browser. Users with sessions from the earlier browser local storage setup
 sign in once to start a cookie-backed session. [Supabase SSR guidance](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs)
 
-When adding protected data access or mutations, verify the user at the point of
-access and use trusted database records for Coordinator and Volunteer permissions.
-The login form selector is visual only.
+The dashboard layout and page guards verify `auth.getUser()` and read the matching
+`public.users` profile using the staff member's cookie-backed Supabase client.
+Only `coordinator` and `volunteer` profiles are accepted; missing, invalid, or
+unreadable profiles redirect to the public `/login` page without granting access.
+The shell displays the profile's `full_name`, verified role, and Auth email.
+
+Every protected page calls the shared `requireRouteAccess` server helper before
+rendering. Permissions come from the existing navigation config: volunteers can
+access the dashboard, beneficiaries (including registration), and verification;
+coordinator-only pages redirect volunteers to `/dashboard`. Registration shares
+the dashboard shell at the unchanged `/beneficiaries/register` URL. Login has no
+role selector; staff permissions come only from the database profile.
+
+When adding protected data access or mutations, call the server authorization
+helper at the point of access as well. These page guards complement the existing
+Supabase RLS and Edge Function checks.
 
 ## Available Commands
 

@@ -12,11 +12,6 @@ import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 import { LoginIcon } from "./login-icon";
 import styles from "./login.module.css";
 
-const roles = [
-  { name: "Coordinator", description: "Coordination workspace", icon: "shield" },
-  { name: "Volunteer", description: "Field workspace", icon: "volunteer" },
-] as const;
-
 const credentialsError = "Unable to sign in with that email and password.";
 const unavailableError = "Unable to reach sign-in right now. Please try again.";
 
@@ -79,30 +74,6 @@ export function LoginForm() {
 
   return (
     <>
-      <fieldset className={styles.roles} aria-describedby="login-role-note">
-        <legend className="sr-only">Workspace role</legend>
-        {roles.map(({ name, description, icon }, index) => (
-          <label className={styles.role} key={name}>
-            <input
-              className="sr-only"
-              name="workspace-role"
-              type="radio"
-              value={name}
-              defaultChecked={index === 0}
-            />
-            <span className={styles.roleCard}>
-              <LoginIcon name={icon} />
-              <span className={styles.roleText}>
-                <strong>{name}</strong>
-                <span>{description}</span>
-              </span>
-              <span className={styles.roleCheck}>
-                <LoginIcon name="check" />
-              </span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
       <p id="login-role-note" className={styles.roleNote}>
         Workspace access is managed by your organization.
       </p>
