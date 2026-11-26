@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { ROUTES } from "../../config/routes";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 
 export function LogoutButton() {
@@ -28,7 +29,7 @@ export function LogoutButton() {
       return;
     }
 
-    router.replace("/login");
+    router.replace(ROUTES.login);
     router.refresh();
   }
 

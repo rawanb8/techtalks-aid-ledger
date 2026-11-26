@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { requireRouteAccess } from "@/src/lib/auth/server";
+import { ROUTES } from "@/src/config/routes";
 
 import { ModulePlaceholder } from "@/src/components/layout/ModulePlaceholder";
 
@@ -6,7 +8,8 @@ export const metadata: Metadata = {
   title: "Distributions",
 };
 
-export default function DistributionsPage() {
+export default async function DistributionsPage() {
+  await requireRouteAccess(ROUTES.distributions);
   return (
     <ModulePlaceholder
       moduleId="distributions"

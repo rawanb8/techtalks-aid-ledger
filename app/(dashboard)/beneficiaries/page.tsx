@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireRouteAccess } from "@/src/lib/auth/server";
 
 import { ModulePlaceholder } from "@/src/components/layout/ModulePlaceholder";
 import { ActionLink } from "@/src/components/ui/ActionLink";
@@ -8,7 +9,8 @@ export const metadata: Metadata = {
   title: "Beneficiaries",
 };
 
-export default function BeneficiariesPage() {
+export default async function BeneficiariesPage() {
+  await requireRouteAccess(ROUTES.beneficiaries);
   return (
     <ModulePlaceholder
       moduleId="beneficiaries"

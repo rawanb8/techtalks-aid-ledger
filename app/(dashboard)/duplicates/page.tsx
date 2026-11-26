@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { requireRouteAccess } from "@/src/lib/auth/server";
+import { ROUTES } from "@/src/config/routes";
 
 import { ModulePlaceholder } from "@/src/components/layout/ModulePlaceholder";
 
@@ -6,6 +8,7 @@ export const metadata: Metadata = {
   title: "Duplicate Reviews",
 };
 
-export default function DuplicatesPage() {
+export default async function DuplicatesPage() {
+  await requireRouteAccess(ROUTES.duplicates);
   return <ModulePlaceholder moduleId="duplicates" />;
 }

@@ -135,24 +135,35 @@ npm run test
 
 These commands require the corresponding scripts and testing configuration to be present.
 
-## Auth session and logout
+## Authentication and protected routes
 
-The shared `@supabase/supabase-js` browser client persists the session in
-browser local storage and automatically refreshes tokens. A page reload on the
-same origin restores the valid session when browser storage is available.
+`/login` is public. Next.js Proxy requires a verified Supabase user for
+`/dashboard`, `/beneficiaries`, `/duplicates`, `/distributions`, `/verify`, and
+`/reports` and their subroutes, including `/beneficiaries/register`. Staff pages
+using the dashboard shell provide logout in the user menu.
 
-When the authenticated workspace layout is available, render `<LogoutButton />`
-from `src/features/auth/logout-button.tsx` in its header or navigation. The
-current routes are `/` and `/login`, so the logout control has no workspace
-header to mount into yet. The AID-31 success flow already navigates to
-`/dashboard`.
+The shared browser client and request-scoped server client use `@supabase/ssr`
+with the same cookies and existing public Supabase configuration. Next.js Proxy
+verifies the user with `auth.getUser()` and propagates refreshed or cleared cookies
+to the browser. Users with sessions from the earlier browser local storage setup
+sign in once to start a cookie-backed session. [Supabase SSR guidance](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs)
 
-For server-side route protection in AID-33, replace the browser client's factory
-with `createBrowserClient` from `@supabase/ssr` and add a request-scoped
-`createServerClient`. Both clients should share the cookie-backed session. Use
-Next.js `proxy.ts` to refresh tokens and propagate updated cookies to the request
-and response. Verify identity on the server with `auth.getClaims()` before
-granting access to protected pages or data. [Supabase's Next.js SSR guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs)
+The dashboard layout and page guards verify `auth.getUser()` and read the matching
+`public.users` profile using the staff member's cookie-backed Supabase client.
+Only `coordinator` and `volunteer` profiles are accepted; missing, invalid, or
+unreadable profiles redirect to the public `/login` page without granting access.
+The shell displays the profile's `full_name`, verified role, and Auth email.
+
+Every protected page calls the shared `requireRouteAccess` server helper before
+rendering. Permissions come from the existing navigation config: volunteers can
+access the dashboard, beneficiaries (including registration), and verification;
+coordinator-only pages redirect volunteers to `/dashboard`. Registration shares
+the dashboard shell at the unchanged `/beneficiaries/register` URL. Login has no
+role selector; staff permissions come only from the database profile.
+
+When adding protected data access or mutations, call the server authorization
+helper at the point of access as well. These page guards complement the existing
+Supabase RLS and Edge Function checks.
 
 ## Available Commands
 
@@ -178,6 +189,9 @@ When the team is ready, install the browser using:
 npx playwright install chromium
 ```
 
+For the registration browser tests, set `PLAYWRIGHT_STAFF_EMAIL` and
+`PLAYWRIGHT_STAFF_PASSWORD` in the shell for a staff account in the configured
+development project, then run `npx playwright test beneficiary-registration`.
 
 ## Project Folder Structure
 

@@ -1,9 +1,27 @@
 import { expect, test } from "@playwright/test";
 
+import { ROUTES } from "../../src/config/routes";
+
+const staffEmail = process.env.PLAYWRIGHT_STAFF_EMAIL;
+const staffPassword = process.env.PLAYWRIGHT_STAFF_PASSWORD;
+
+test.beforeEach(async ({ page }) => {
+  if (!staffEmail || !staffPassword) {
+    test.skip(true, "Set the Playwright staff account credentials.");
+    return;
+  }
+
+  await page.goto(ROUTES.login);
+  await page.getByLabel("Work email").fill(staffEmail);
+  await page.getByLabel(/^Password\b/).fill(staffPassword);
+  await page.getByRole("button", { name: "Enter workspace" }).click();
+  await expect(page).toHaveURL(new RegExp(`${ROUTES.dashboard}$`));
+});
+
 for (const width of [375, 834, 1280, 1672]) {
   test(`registration and guidance fit at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/beneficiaries/register");
+    await page.goto(ROUTES.registerHousehold);
 
     const heading = page.getByRole("heading", { name: "Register household" });
     const form = page.getByRole("region", { name: "Household details" });
@@ -60,7 +78,7 @@ test("mobile navigation opens and closes without leaving the registration page",
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/beneficiaries/register");
+  await page.goto(ROUTES.registerHousehold);
 
   const menu = page.getByRole("dialog", { name: "AidLedger menu" });
   const toggle = page.getByRole("button", { name: "Open navigation" });
@@ -79,7 +97,7 @@ test("mobile navigation opens and closes without leaving the registration page",
 test("the demo progresses through review and confirmation without losing details on Back", async ({
   page,
 }) => {
-  await page.goto("/beneficiaries/register");
+  await page.goto(ROUTES.registerHousehold);
 
   await page.getByRole("textbox", { name: "Family name" }).fill("Haddad");
   await page.getByRole("button", { name: "Tripoli" }).click();

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Caveat, Fraunces, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Suspense } from "react";
 
 import { SITE } from "@/src/config/site";
 
@@ -45,7 +46,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // data-theme switches the semantic color tokens (see src/styles/tokens.css).
     <html lang="en" data-theme="light" className={`${fonts} h-full`}>
-      <body className="flex min-h-full flex-col bg-canvas text-ink">{children}</body>
+      <body className="flex min-h-full flex-col bg-canvas text-ink">
+        <Suspense fallback={<p role="status">Loading workspace...</p>}>{children}</Suspense>
+      </body>
     </html>
   );
 }

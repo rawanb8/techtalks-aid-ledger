@@ -12,10 +12,10 @@ import { Topbar } from "./Topbar";
 
 interface AppShellProps {
   children: ReactNode;
-  /** Signed-in role. Defaults to "coordinator" until authentication (S1-01) passes the real one. */
-  role?: UserRole;
+  /** Verified staff role supplied by the server. */
+  role: UserRole;
   /** Signed-in staff member, for the user menu. */
-  user?: SessionUser;
+  user: SessionUser;
   /** Session controls inside the user menu, e.g. a logout button (S1-01). */
   sessionActions?: ReactNode;
   /** Real counts for sidebar badges, e.g. { duplicates: 5 }. Leave empty until data exists. */
@@ -23,13 +23,7 @@ interface AppShellProps {
 }
 
 /** Frame for signed-in pages, as in the team prototype: left sidebar, top bar, content. */
-export function AppShell({
-  children,
-  role = "coordinator",
-  user,
-  sessionActions,
-  navCounts,
-}: AppShellProps) {
+export function AppShell({ children, role, user, sessionActions, navCounts }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
