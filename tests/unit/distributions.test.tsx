@@ -18,6 +18,7 @@ describe("distribution rounds prototype", () => {
     expectStat("Planned", 1);
     expectStat("Active", 1);
     expectStat("Completed", 1);
+    expectStat("Cancelled", 1);
     const filter = screen.getByRole("combobox", { name: "Status" });
     const list = screen.getByRole("list");
     expect(within(list).getAllByRole("listitem")).toHaveLength(4);
@@ -32,6 +33,17 @@ describe("distribution rounds prototype", () => {
 
     fireEvent.change(filter, { target: { value: "all" } });
     expect(within(list).getAllByRole("listitem")).toHaveLength(4);
+  });
+
+  it("shows zero summary counts and an empty state when no rounds are supplied", () => {
+    render(<DistributionList rounds={[]} />);
+    expectStat("Total rounds", 0);
+    expectStat("Planned", 0);
+    expectStat("Active", 0);
+    expectStat("Completed", 0);
+    expectStat("Cancelled", 0);
+    expect(screen.getByText("No demonstration rounds")).toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 
   it("shows active round progress and restores the filter and focus on return", () => {

@@ -44,7 +44,7 @@ export function DistributionList({ rounds = MOCK_DISTRIBUTIONS }: DistributionLi
 
   const stats = [
     { label: "Total rounds", value: rounds.length },
-    ...(["planned", "active", "completed"] as const).map((status) => ({
+    ...DISTRIBUTION_STATUSES.map((status) => ({
       label: DISTRIBUTION_STATUS_CONFIG[status].label,
       value: rounds.filter((round) => round.status === status).length,
     })),
@@ -67,7 +67,7 @@ export function DistributionList({ rounds = MOCK_DISTRIBUTIONS }: DistributionLi
             title="Distributions"
             description="Explore demonstration aid rounds and preview household pickup progress."
           />
-          <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
             {stats.map((stat) => (
               <Card key={stat.label}>
                 <dl>
