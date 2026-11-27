@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requireRouteAccess } from "@/src/lib/auth/server";
 import { ROUTES } from "@/src/config/routes";
 
-import { ModulePlaceholder } from "@/src/components/layout/ModulePlaceholder";
+import { DistributionList } from "@/src/features/distributions/components/DistributionList";
 
 // This page waits for the coordinator role check before rendering.
 export const instant = false;
@@ -13,11 +13,5 @@ export const metadata: Metadata = {
 
 export default async function DistributionsPage() {
   await requireRouteAccess(ROUTES.distributions);
-  return (
-    <ModulePlaceholder
-      moduleId="distributions"
-      imageSrc="/images/packing-parcel.webp"
-      imageAlt="Hands pack lentils, rice, oil, and canned food into a tote bag."
-    />
-  );
+  return <DistributionList />;
 }
