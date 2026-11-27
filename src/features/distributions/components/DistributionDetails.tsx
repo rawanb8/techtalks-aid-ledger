@@ -37,7 +37,7 @@ export function DistributionDetails({ round, onBack }: DistributionDetailsProps)
           </>
         }
         actions={<DistributionStatus status={round.status} />}
-        className="[&_h1]:break-words"
+        className="[&>div]:min-w-0 [&_h1]:break-words"
       />
       <div className="grid gap-4 sm:grid-cols-3">
         {stats.map((stat) => (
