@@ -336,19 +336,36 @@
   opacity: 1;
 }
 
-.spinner {
-  width: 1rem;
-  aspect-ratio: 1;
-  border: 2px solid currentColor;
-  border-inline-end-color: transparent;
-  border-radius: 50%;
-  animation: spin 0.75s linear infinite;
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(1turn);
-  }
+.divider::before,
+.divider::after {
+  flex: 1;
+  border-top: 1px solid var(--line-strong);
+  content: "";
+}
+
+.googleButton svg {
+  width: 1.25rem;
+  flex: none;
+}
+
+.formLoading {
+  --loading-min-size: 19rem;
+}
+
+.pendingOverlay {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .security {
@@ -384,11 +401,5 @@
 
   .roles {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
   }
 }

@@ -2,6 +2,7 @@
 
 import { ArrowRight, CircleCheck, MapPin, Phone, ShieldCheck, UsersRound } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
+import { LoadingState } from "../../components/ui/LoadingState";
 import {
   AREA_LIMIT,
   countAreaCharacters,
@@ -70,7 +71,7 @@ export function BeneficiaryRegistrationForm() {
     setStatus("idle");
   }
 
-  async function previewRegistration(_state: void, formData: FormData) {
+  function previewRegistration(_state: void, formData: FormData) {
     if (pending) return;
 
     const submittedFields = {
@@ -99,8 +100,6 @@ export function BeneficiaryRegistrationForm() {
 
     setShowValidation(false);
     const simulateError = new URLSearchParams(window.location.search).get("simulateError") === "1";
-    // A short local delay makes the pending state observable in the prototype.
-    await new Promise<void>((resolve) => setTimeout(resolve, 500));
     if (simulateError) {
       setStatus("error");
       return;
@@ -399,11 +398,7 @@ export function BeneficiaryRegistrationForm() {
             </div>
           )}
 
-          <div role="status">
-            {pending && (
-              <p className="px-5 py-4 text-sm text-[#455b59]">Validating demo details…</p>
-            )}
-          </div>
+          {pending && <LoadingState />}
           <div role="alert">
             {!pending && status === "error" && (
               <p className="bg-[#fff0e9] px-5 py-4 text-sm text-[#9b3425]">
