@@ -14,7 +14,6 @@ function expectStat(label: string, value: number) {
 describe("distribution rounds prototype", () => {
   it("shows synthetic rounds, derived summary counts and each status filter", () => {
     render(<DistributionList />);
-    expect(screen.getByRole("note")).toHaveTextContent(/synthetic.*no database writes/i);
     expectStat("Total rounds", 4);
     expectStat("Planned", 1);
     expectStat("Active", 1);
@@ -45,7 +44,6 @@ describe("distribution rounds prototype", () => {
       "Emergency Family Assistance",
     );
     expect(screen.getByText("27 November 2026")).toHaveAttribute("datetime", "2026-11-27");
-    expect(screen.getByRole("note")).toHaveTextContent(/synthetic.*no database writes/i);
     expectStat("Assigned households", 40);
     expectStat("Completed pickups", 26);
     expectStat("Pending pickups", 14);

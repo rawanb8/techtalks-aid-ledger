@@ -58,12 +58,6 @@ export function DistributionList({ rounds = MOCK_DISTRIBUTIONS }: DistributionLi
         selectedRound ? `Distribution details for ${selectedRound.name}` : "Distributions"
       }
     >
-      <Card tone="muted" padding="sm" role="note" className="mb-6 text-sm text-ink-muted">
-        <p className="font-semibold text-ink">Sprint 2 prototype</p>
-        <p className="mt-1">
-          All distribution data, statuses and counts are synthetic. No database writes occur.
-        </p>
-      </Card>
       {selectedRound ? (
         <DistributionDetails round={selectedRound} onBack={() => setSelectedId(null)} />
       ) : (
