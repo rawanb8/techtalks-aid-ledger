@@ -2,26 +2,81 @@
 
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Alert } from "../../components/ui/Alert";
 import { Button } from "../../components/ui/Button";
 import { FormField, fieldDescribedBy } from "../../components/ui/form/FormField";
 import { Input } from "../../components/ui/form/Input";
+import { LoadingState } from "../../components/ui/LoadingState";
 import { ROUTES } from "../../config/routes";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
-import { LoginIcon } from "./login-icon";
+import { GoogleIcon, LoginIcon } from "./login-icon";
 import styles from "./login.module.css";
 
 const credentialsError = "Unable to sign in with that email and password.";
 const unavailableError = "Unable to reach sign-in right now. Please try again.";
+const googleError = "Unable to start Google sign-in. Please try again.";
 
-export function LoginForm() {
+type SignInMethod = "password" | "google";
+
+export function LoginForm({ initialError = "" }: { initialError?: string }) {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingMethod, setPendingMethod] = useState<SignInMethod | null>(null);
   const [fieldErrors, setFieldErrors] = useState({ email: "", password: "" });
-  const [signInError, setSignInError] = useState("");
-  const submissionPending = useRef(false);
+  const [signInError, setSignInError] = useState(initialError);
+  const submissionPending = useRef<SignInMethod | null>(null);
+  const restoreFocus = useRef<HTMLElement | null>(null);
+  const isSubmitting = pendingMethod !== null;
+
+  useEffect(() => {
+    function restoreAfterGoogleNavigation(event: PageTransitionEvent) {
+      if (event.persisted && submissionPending.current === "google") {
+        submissionPending.current = null;
+        setPendingMethod(null);
+      }
+    }
+
+    window.addEventListener("pageshow", restoreAfterGoogleNavigation);
+    return () => window.removeEventListener("pageshow", restoreAfterGoogleNavigation);
+  }, []);
+
+  useEffect(() => {
+    if (isSubmitting) return;
+    restoreFocus.current?.focus();
+    restoreFocus.current = null;
+  }, [isSubmitting]);
+
+  function beginSignIn(method: SignInMethod) {
+    const focused = document.activeElement;
+    restoreFocus.current =
+      focused instanceof HTMLElement && focused !== document.body ? focused : null;
+    submissionPending.current = method;
+    setPendingMethod(method);
+  }
+
+  async function handleGoogleSignIn() {
+    if (submissionPending.current) return;
+
+    beginSignIn("google");
+    setSignInError("");
+    setFieldErrors({ email: "", password: "" });
+
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: new URL(ROUTES.authCallback, window.location.origin).href },
+      });
+      if (!error && data.url) return;
+    } catch {
+      // Present the same retry message for SDK and network errors.
+    }
+
+    setSignInError(googleError);
+    submissionPending.current = null;
+    setPendingMethod(null);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,8 +103,7 @@ export function LoginForm() {
     setFieldErrors(errors);
     if (errors.email || errors.password) return;
 
-    submissionPending.current = true;
-    setIsSubmitting(true);
+    beginSignIn("password");
 
     try {
       const supabase = getSupabaseBrowserClient();
@@ -68,8 +122,8 @@ export function LoginForm() {
       setSignInError(unavailableError);
     }
 
-    submissionPending.current = false;
-    setIsSubmitting(false);
+    submissionPending.current = null;
+    setPendingMethod(null);
   }
 
   return (
@@ -78,7 +132,13 @@ export function LoginForm() {
         Workspace access is managed by your organization.
       </p>
 
-      <form className={styles.form} method="post" noValidate onSubmit={handleSubmit}>
+      <form
+        className={styles.form}
+        method="post"
+        noValidate
+        inert={isSubmitting}
+        onSubmit={handleSubmit}
+      >
         <FormField id="login-email" label="Work email" required error={fieldErrors.email}>
           <Input
             className="text-base"
@@ -136,17 +196,23 @@ export function LoginForm() {
           size="lg"
           disabled={isSubmitting}
         >
-          {isSubmitting ? "Signing in…" : "Enter workspace"}
-          {isSubmitting ? (
-            <span className={styles.spinner} aria-hidden="true" />
-          ) : (
-            <LoginIcon name="arrow" />
-          )}
+          {pendingMethod === "password" ? "Signing in…" : "Enter workspace"}
+          {pendingMethod !== "password" && <LoginIcon name="arrow" />}
         </Button>
-        <span className="sr-only" role="status">
-          {isSubmitting && "Signing in…"}
-        </span>
+        <span className={styles.divider}>or</span>
+        <Button
+          className={styles.googleButton}
+          type="button"
+          variant="secondary"
+          size="lg"
+          disabled={isSubmitting}
+          onClick={handleGoogleSignIn}
+        >
+          <GoogleIcon />
+          {pendingMethod === "google" ? "Connecting to Google…" : "Continue with Google"}
+        </Button>
       </form>
+      {isSubmitting && <LoadingState layout="page" className={styles.pendingOverlay} />}
     </>
   );
 }

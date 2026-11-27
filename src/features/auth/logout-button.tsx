@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { LoadingSpinner } from "../../components/ui/LoadingState";
 import { ROUTES } from "../../config/routes";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 
@@ -41,6 +42,7 @@ export function LogoutButton() {
         disabled={isSubmitting}
         onClick={handleLogout}
       >
+        {isSubmitting && <LoadingSpinner small className="me-2" />}
         {isSubmitting ? "Logging out…" : "Log out"}
       </button>
       <span className="sr-only" role="status">

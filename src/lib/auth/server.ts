@@ -2,6 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { cache } from "react";
 
 import { ROUTES, type AppRoute } from "../../config/routes";
@@ -14,15 +15,10 @@ interface StaffSession {
   user: SessionUser;
 }
 
-// React cache deduplicates only within a server render, never across requests.
-const getStaffSession = cache(async (): Promise<StaffSession | null> => {
-  const cookieStore = await cookies();
+export async function readStaffSession(
+  supabase: ReturnType<typeof createSupabaseServerClient>,
+): Promise<StaffSession | null> {
   try {
-    const supabase = createSupabaseServerClient({
-      getAll: () => cookieStore.getAll(),
-      // Proxy refreshes cookies; Server Components cannot write them.
-      setAll() {},
-    });
     const { data: auth, error: authError } = await supabase.auth.getUser();
     if (authError || !auth.user) return null;
 
@@ -50,6 +46,28 @@ const getStaffSession = cache(async (): Promise<StaffSession | null> => {
   } catch {
     return null;
   }
+}
+
+export async function readStaffSessionFromCookies(
+  cookieMethods: Parameters<typeof createSupabaseServerClient>[0],
+): Promise<StaffSession | null> {
+  try {
+    return await readStaffSession(createSupabaseServerClient(cookieMethods));
+  } catch {
+    return null;
+  }
+}
+
+// React cache deduplicates only within a server render, never across requests.
+const getStaffSession = cache(async (): Promise<StaffSession | null> => {
+  // The SDK checks token expiry with Date.now(), which must run on a real request.
+  await connection();
+  const cookieStore = await cookies();
+  return readStaffSessionFromCookies({
+    getAll: () => cookieStore.getAll(),
+    // Proxy refreshes cookies; Server Components cannot write them.
+    setAll() {},
+  });
 });
 
 export async function requireStaff(): Promise<StaffSession> {

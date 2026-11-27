@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import { LoadingState } from "@/src/components/ui/LoadingState";
 import { LoginForm } from "@/src/features/auth/login-form";
 import { LoginIcon } from "@/src/features/auth/login-icon";
 import styles from "@/src/features/auth/login.module.css";
@@ -8,7 +10,18 @@ export const metadata: Metadata = {
   description: "Sign in to your AidLedger workspace.",
 };
 
-export default function LoginPage() {
+type LoginSearchParams = Promise<{ google?: string | string[] }>;
+
+async function LoginFeedbackForm({ searchParams }: { searchParams: LoginSearchParams }) {
+  const { google } = await searchParams;
+  let signInMessage = "";
+  if (google === "cancelled") signInMessage = "Google sign-in was cancelled or declined.";
+  if (google === "failed") signInMessage = "Unable to sign in with Google. Please try again.";
+  if (google === "denied") signInMessage = "This account does not have access to AidLedger.";
+  return <LoginForm initialError={signInMessage} />;
+}
+
+export default function LoginPage({ searchParams }: { searchParams: LoginSearchParams }) {
   return (
     <main className={styles.page}>
       <div className={styles.brandPanel}>
@@ -61,10 +74,12 @@ export default function LoginPage() {
             <h1 id="login-heading" className="font-display">
               Sign in to AidLedger
             </h1>
-            <p className={styles.subtitle}>Select your workspace role and continue securely.</p>
+            <p className={styles.subtitle}>Use your staff account to access your workspace.</p>
           </header>
 
-          <LoginForm />
+          <Suspense fallback={<LoadingState className={styles.formLoading} />}>
+            <LoginFeedbackForm searchParams={searchParams} />
+          </Suspense>
 
           <p className={styles.security}>
             <LoginIcon name="shield" />

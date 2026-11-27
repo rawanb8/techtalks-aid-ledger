@@ -6,6 +6,7 @@
 export const ROUTES = {
   home: "/",
   login: "/login",
+  authCallback: "/auth/callback",
   dashboard: "/dashboard",
   beneficiaries: "/beneficiaries",
   registerHousehold: "/beneficiaries/register",
