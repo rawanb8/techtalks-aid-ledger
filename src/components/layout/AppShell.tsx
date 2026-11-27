@@ -116,7 +116,7 @@ export function AppShell({ children, role, user, sessionActions, navCounts }: Ap
           <main
             id="main-content"
             tabIndex={-1}
-            className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 focus:outline-none sm:px-6 lg:px-10 lg:py-10"
+            className="relative mx-auto w-full max-w-7xl flex-1 px-4 py-8 focus:outline-none sm:px-6 lg:px-10 lg:py-10"
           >
             {children}
           </main>

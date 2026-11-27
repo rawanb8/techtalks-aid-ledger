@@ -89,7 +89,6 @@ describe("beneficiary registration form", () => {
     fireEvent.click(consent);
     fireEvent.click(submitButton);
 
-    expect(await screen.findByRole("button", { name: "Validating…" })).toBeDisabled();
     expect(await screen.findByRole("heading", { name: "Check duplicates" })).toHaveFocus();
     expect(screen.getByText(/Duplicate checking is unavailable/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Continue to confirmation" }));

@@ -7,6 +7,9 @@ import { DashboardHero } from "@/src/features/dashboard/components/DashboardHero
 import { HowItWorks } from "@/src/features/dashboard/components/HowItWorks";
 import { ModuleCards } from "@/src/features/dashboard/components/ModuleCards";
 
+// The workspace landing page waits for a verified staff session.
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Dashboard",
 };

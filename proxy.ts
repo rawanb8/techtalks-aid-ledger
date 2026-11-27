@@ -1,10 +1,13 @@
+import type { CookieMethodsServer } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { ROUTES } from "@/src/config/routes";
+import { ROUTES, type AppRoute } from "@/src/config/routes";
+import { readStaffSessionFromCookies } from "@/src/lib/auth/server";
+import { getActiveNavItem } from "@/src/lib/navigation";
 import { verifySupabaseUser } from "@/src/lib/supabase/server";
 
 export async function proxy(request: NextRequest) {
   const authResponse = new NextResponse();
-  const user = await verifySupabaseUser({
+  const cookieMethods: CookieMethodsServer = {
     getAll: () => request.cookies.getAll(),
     setAll(cookiesToSet, headers) {
       for (const { name, value, options } of cookiesToSet) {
@@ -15,11 +18,22 @@ export async function proxy(request: NextRequest) {
         authResponse.headers.set(name, value);
       }
     },
-  });
+  };
 
-  const response = user
-    ? NextResponse.next({ request })
-    : NextResponse.redirect(new URL(ROUTES.login, request.url));
+  const route = getActiveNavItem(request.nextUrl.pathname);
+  let redirectTo: AppRoute | undefined;
+  if (route && !route.roles.includes("volunteer")) {
+    // Reject unauthorized visits before Next.js can stream the page shell.
+    const staff = await readStaffSessionFromCookies(cookieMethods);
+    if (!staff) redirectTo = ROUTES.login;
+    else if (!route.roles.includes(staff.role)) redirectTo = ROUTES.dashboard;
+  } else if (!(await verifySupabaseUser(cookieMethods))) {
+    redirectTo = ROUTES.login;
+  }
+
+  const response = redirectTo
+    ? NextResponse.redirect(new URL(redirectTo, request.url))
+    : NextResponse.next({ request });
 
   for (const cookie of authResponse.cookies.getAll()) {
     response.cookies.set(cookie);

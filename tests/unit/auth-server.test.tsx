@@ -13,6 +13,7 @@ import { ROUTES } from "../../src/config/routes";
 import { requireRouteAccess, requireStaff } from "../../src/lib/auth/server";
 
 const mocks = vi.hoisted(() => ({
+  connection: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
   getUser: vi.fn(),
   from: vi.fn(),
   select: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("../../src/lib/supabase/config", () => ({
   getSupabasePublicConfig: () => ({ url: "https://example.supabase.co", publicKey: "test-key" }),
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: mocks.getAll }) }));
+vi.mock("next/server", () => ({ connection: mocks.connection }));
 vi.mock("next/navigation", () => ({
   usePathname: () => ROUTES.registerHousehold,
   redirect: (path: string) => {
@@ -66,6 +68,20 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("trusted staff sessions", () => {
+  it("waits for a real request before creating the Supabase client", async () => {
+    let resumeRequest!: () => void;
+    mocks.connection.mockReturnValueOnce(new Promise<void>((resolve) => (resumeRequest = resolve)));
+
+    const session = requireStaff();
+
+    expect(mocks.connection).toHaveBeenCalledOnce();
+    expect(mocks.createClient).not.toHaveBeenCalled();
+
+    resumeRequest();
+    await expect(session).resolves.toMatchObject({ role: "volunteer" });
+    expect(mocks.getUser).toHaveBeenCalledOnce();
+  });
+
   it("verifies the user, reads only their profile, and returns profile role/name and Auth email", async () => {
     expect(await requireStaff()).toEqual({
       role: "volunteer",
