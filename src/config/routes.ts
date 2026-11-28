@@ -12,8 +12,14 @@ export const ROUTES = {
   registerHousehold: "/beneficiaries/register",
   duplicates: "/duplicates",
   distributions: "/distributions",
+  newDistribution: "/distributions/new",
   verify: "/verify",
   reports: "/reports",
 } as const;
 
 export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];
+
+export const distributionHref = (id: string) => `${ROUTES.distributions}/${encodeURIComponent(id)}`;
+export const assignmentHref = (id: string) => `${distributionHref(id)}/assign`;
+export const distributionStepHref = (step: "details" | "households" | "review") =>
+  step === "details" ? ROUTES.newDistribution : `${ROUTES.newDistribution}?step=${step}`;

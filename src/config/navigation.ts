@@ -148,6 +148,7 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
 /** Pages below a nav item, for the breadcrumb (e.g. Beneficiaries › Register household). */
 export const SUB_PAGES: Partial<Record<AppRoute, string>> = {
   [ROUTES.registerHousehold]: "Register household",
+  [ROUTES.newDistribution]: "Create round",
 };
 
 /** The main action for each role, shown in the dashboard hero. */

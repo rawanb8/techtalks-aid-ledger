@@ -7,6 +7,9 @@ import BeneficiariesPage from "../../app/(dashboard)/beneficiaries/page";
 import RegistrationPage from "../../app/(dashboard)/beneficiaries/register/page";
 import DuplicatesPage from "../../app/(dashboard)/duplicates/page";
 import DistributionsPage from "../../app/(dashboard)/distributions/page";
+import CreateDistributionPage from "../../app/(dashboard)/distributions/new/page";
+import DistributionDetailsPage from "../../app/(dashboard)/distributions/[roundId]/page";
+import DistributionAssignmentPage from "../../app/(dashboard)/distributions/[roundId]/assign/page";
 import VerifyPage from "../../app/(dashboard)/verify/page";
 import ReportsPage from "../../app/(dashboard)/reports/page";
 import { ROUTES } from "../../src/config/routes";
@@ -140,6 +143,15 @@ const sharedPages = [
 const coordinatorPages = [
   [ROUTES.duplicates, DuplicatesPage],
   [ROUTES.distributions, DistributionsPage],
+  [ROUTES.newDistribution, () => CreateDistributionPage({ searchParams: Promise.resolve({}) })],
+  [
+    "/distributions/demo-round-1",
+    () => DistributionDetailsPage({ params: Promise.resolve({ roundId: "demo-round-1" }) }),
+  ],
+  [
+    "/distributions/demo-round-1/assign",
+    () => DistributionAssignmentPage({ params: Promise.resolve({ roundId: "demo-round-1" }) }),
+  ],
   [ROUTES.reports, ReportsPage],
 ] as const;
 

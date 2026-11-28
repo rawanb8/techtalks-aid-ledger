@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/src/components/layout/AppShell";
 import { LogoutButton } from "@/src/features/auth/logout-button";
 import { requireStaff } from "@/src/lib/auth/server";
+import { DistributionSessionProvider } from "@/src/features/distributions/distribution-session";
 
 /**
  * Shared layout for signed-in staff pages: sidebar, top bar, content.
@@ -13,7 +14,13 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const { role, user } = await requireStaff();
   return (
     <AppShell role={role} user={user} sessionActions={<LogoutButton />}>
-      {children}
+      {role === "coordinator" ? (
+        <DistributionSessionProvider key={user.email ?? user.name}>
+          {children}
+        </DistributionSessionProvider>
+      ) : (
+        children
+      )}
     </AppShell>
   );
 }

@@ -1,72 +1,79 @@
-import { Button } from "../../../components/ui/Button";
-import { Card } from "../../../components/ui/Card";
+﻿import { ActionLink } from "../../../components/ui/ActionLink";
 import { PageHeader } from "../../../components/ui/PageHeader";
-import { formatDistributionDate } from "../content";
-import type { DistributionRoundPreview } from "../types";
+import { assignmentHref } from "../../../config/routes";
+import { canAssignBeneficiaries } from "../assignment-preview";
+import { ASSIGNMENT_READ_ONLY_NOTICE, formatDistributionDate } from "../content";
+import type { DemoBeneficiary, DistributionRoundPreview } from "../types";
 import { DistributionStatus } from "./DistributionStatus";
 
-interface DistributionDetailsProps {
+export function DistributionDetails({
+  round,
+  locallyAdded = [],
+}: {
   round: DistributionRoundPreview;
-  onBack: () => void;
-}
-
-export function DistributionDetails({ round, onBack }: DistributionDetailsProps) {
-  const pending = round.assigned - round.completed;
-  const progress = round.assigned > 0 ? (round.completed / round.assigned) * 100 : 0;
-  const stats = [
-    { label: "Assigned households", value: round.assigned },
-    { label: "Completed pickups", value: round.completed },
-    { label: "Pending pickups", value: pending },
-  ];
-
+  locallyAdded?: readonly DemoBeneficiary[];
+}) {
   return (
     <>
-      <Button variant="ghost" className="mb-5" onClick={onBack}>
-        Back to distributions
-      </Button>
       <PageHeader
-        kicker="Distribution details"
         title={round.name}
-        description="Preview the synthetic assignments and pickup progress for this round."
-        meta={
-          <>
-            Distribution date:{" "}
-            <time dateTime={round.distribution_date}>
-              {formatDistributionDate(round.distribution_date)}
-            </time>
-          </>
-        }
+        description={formatDistributionDate(round.distribution_date)}
+        className="mb-6 [&>div]:min-w-0 [&_h1]:text-3xl [&_h1]:break-words"
         actions={<DistributionStatus status={round.status} />}
-        className="[&_h1]:break-words"
       />
-      <div className="grid gap-4 sm:grid-cols-3">
-        {stats.map((stat) => (
-          <Card key={stat.label}>
-            <dl>
-              <dt className="text-sm text-ink-muted">{stat.label}</dt>
-              <dd className="mt-2 font-display text-3xl font-semibold text-primary">
-                {stat.value}
-              </dd>
-            </dl>
-          </Card>
+      <dl className="grid grid-cols-3 gap-3 border-y border-line py-5">
+        {[
+          { label: "Assigned households", value: round.assigned },
+          { label: "Completed pickups", value: round.completed },
+          { label: "Pending pickups", value: round.assigned - round.completed },
+        ].map((stat) => (
+          <div key={stat.label}>
+            <dt className="text-xs text-ink-muted sm:text-sm">{stat.label}</dt>
+            <dd className="mt-2 text-2xl font-semibold tabular-nums text-primary">{stat.value}</dd>
+          </div>
         ))}
+      </dl>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Household assignments</h2>
+        {canAssignBeneficiaries(round.status) && (
+          <ActionLink href={assignmentHref(round.id)}>Assign beneficiaries</ActionLink>
+        )}
       </div>
-      <Card className="mt-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="font-display text-xl font-semibold text-ink">Distribution progress</h2>
-          <p className="text-sm font-semibold text-primary">{Math.round(progress)}% complete</p>
-        </div>
+      <p className="mt-2 text-sm text-ink-muted">
+        {canAssignBeneficiaries(round.status)
+          ? round.assigned
+            ? `${round.completed} of ${round.assigned} households have collected aid.`
+            : "No households assigned yet."
+          : ASSIGNMENT_READ_ONLY_NOTICE}
+      </p>
+      {round.assigned > 0 && (
         <progress
-          className="mt-4 h-3 w-full overflow-hidden rounded-full bg-surface-muted accent-primary [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-surface-muted [&::-webkit-progress-value]:bg-primary"
-          max={100}
-          value={progress}
+          className="mt-4 h-2 w-full accent-primary"
+          max={round.assigned}
+          value={round.completed}
           aria-label="Distribution completion progress"
         />
-        <p className="mt-3 text-sm text-ink-muted">
-          {round.completed} of {round.assigned} households collected aid.
-          {round.assigned === 0 && " No households are assigned to this round."}
-        </p>
-      </Card>
+      )}
+      {locallyAdded.length > 0 && (
+        <div className="mt-6">
+          <h3 className="mb-2 text-sm font-semibold">Recently assigned ({locallyAdded.length})</h3>
+          <ul className="divide-y divide-line">
+            {locallyAdded.slice(0, 5).map((record) => (
+              <li key={record.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
+                <span className="break-words font-medium">
+                  {record.family_name} · {record.area}
+                </span>
+                <span className="text-ink-muted">Pending pickup</span>
+              </li>
+            ))}
+          </ul>
+          {locallyAdded.length > 5 && (
+            <p className="mt-2 text-xs text-ink-muted">
+              And {locallyAdded.length - 5} more households.
+            </p>
+          )}
+        </div>
+      )}
     </>
   );
 }
