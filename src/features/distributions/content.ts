@@ -1,6 +1,9 @@
 import type { BadgeTone } from "../../components/ui/Badge";
 import type { DistributionStatus } from "./types";
 
+export const ASSIGNMENT_READ_ONLY_NOTICE =
+  "Completed and cancelled rounds are read-only. Households cannot be assigned to these rounds.";
+
 export const DISTRIBUTION_STATUS_CONFIG: Record<
   DistributionStatus,
   { label: string; tone: BadgeTone }

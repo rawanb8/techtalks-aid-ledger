@@ -3,7 +3,6 @@
 import { type FormEvent, useRef, useState } from "react";
 
 import { Button } from "../../../components/ui/Button";
-import { PageHeader } from "../../../components/ui/PageHeader";
 import { FormActions, FormCard } from "../../../components/ui/form/FormCard";
 import { FormField, fieldDescribedBy } from "../../../components/ui/form/FormField";
 import { Input } from "../../../components/ui/form/Input";
@@ -14,18 +13,24 @@ import {
 } from "../distribution-validation";
 
 interface DistributionFormProps {
-  onCreate: (fields: DistributionFields) => void;
+  onContinue: (fields: DistributionFields) => void;
   onCancel: () => void;
+  fields: DistributionFields;
+  onChange: (fields: DistributionFields) => void;
 }
 
-export function DistributionForm({ onCreate, onCancel }: DistributionFormProps) {
-  const [fields, setFields] = useState<DistributionFields>({ name: "", distribution_date: "" });
+export function DistributionForm({
+  onContinue,
+  onCancel,
+  fields,
+  onChange,
+}: DistributionFormProps) {
   const [errors, setErrors] = useState<DistributionErrors>({});
   const submitted = useRef(false);
 
   function updateField(field: keyof DistributionFields, value: string) {
     const nextFields = { ...fields, [field]: value };
-    setFields(nextFields);
+    onChange(nextFields);
     if (errors[field]) {
       const result = validateDistribution(nextFields);
       setErrors((previous) => ({
@@ -48,17 +53,12 @@ export function DistributionForm({ onCreate, onCancel }: DistributionFormProps) 
     }
 
     submitted.current = true;
-    onCreate(result.payload);
+    onContinue(result.payload);
   }
 
   return (
     <>
-      <PageHeader
-        kicker="Distribution rounds"
-        title="Create distribution round"
-        description="Enter a name and date to preview a new planned round."
-      />
-      <FormCard aria-label="Create distribution round" onSubmit={handleSubmit} noValidate>
+      <FormCard className="max-w-2xl" aria-label="Round details" onSubmit={handleSubmit} noValidate>
         <FormField
           id="round-name"
           label="Round name"
@@ -100,7 +100,7 @@ export function DistributionForm({ onCreate, onCancel }: DistributionFormProps) 
           />
         </FormField>
         <FormActions>
-          <Button type="submit">Create distribution round</Button>
+          <Button type="submit">Continue to households</Button>
           <Button variant="secondary" onClick={onCancel}>
             Cancel
           </Button>

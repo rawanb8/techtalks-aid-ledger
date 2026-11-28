@@ -1,7 +1,25 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { DistributionForm } from "../../src/features/distributions/components/DistributionForm";
+import { useState } from "react";
+import { DistributionForm as FieldsForm } from "../../src/features/distributions/components/DistributionForm";
+
+function DistributionForm(props: {
+  onCreate: (
+    fields: import("../../src/features/distributions/distribution-validation").DistributionFields,
+  ) => void;
+  onCancel: () => void;
+}) {
+  const [fields, setFields] = useState({ name: "", distribution_date: "" });
+  return (
+    <FieldsForm
+      onContinue={props.onCreate}
+      onCancel={props.onCancel}
+      fields={fields}
+      onChange={setFields}
+    />
+  );
+}
 
 afterEach(cleanup);
 
@@ -11,7 +29,7 @@ describe("distribution creation form", () => {
     render(<DistributionForm onCreate={onCreate} onCancel={vi.fn()} />);
     const name = screen.getByRole("textbox", { name: "Round name" });
     const date = screen.getByLabelText(/^Distribution date/);
-    const form = screen.getByRole("form", { name: "Create distribution round" });
+    const form = screen.getByRole("form", { name: "Round details" });
     expect(name).toBeRequired();
     expect(date).toBeRequired();
 
