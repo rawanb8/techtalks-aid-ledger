@@ -2,7 +2,7 @@
 -- and how confirming a review treats inactive and duplicate households.
 -- Run with: npx supabase test db
 BEGIN;
-SELECT plan(38);
+SELECT plan(44);
 
 INSERT INTO auth.users (id, email) VALUES
     ('11111111-1111-1111-1111-111111111111', 'coordinator@example.org'),
@@ -20,6 +20,10 @@ SELECT throws_ok($$SELECT public.register_beneficiary_atomic('   ', NULL, 'Tyre'
     'AL400', NULL, 'blank family name is rejected');
 SELECT throws_ok($$SELECT public.register_beneficiary_atomic(repeat('a', 151), NULL, 'Tyre', '22222222-2222-2222-2222-222222222222')$$,
     'AL400', NULL, 'family name over 150 characters is rejected');
+SELECT throws_ok($$SELECT public.register_beneficiary_atomic(repeat('a', 75) || ' ' || repeat('b', 76), NULL, 'Tyre', '22222222-2222-2222-2222-222222222222')$$,
+    'AL400', NULL, '151 non-whitespace characters are rejected even with an internal space');
+SELECT throws_ok($$SELECT public.register_beneficiary_atomic('A' || U&'\00A0\2003', NULL, 'Tyre', '22222222-2222-2222-2222-222222222222')$$,
+    'AL400', NULL, 'whitespace cannot satisfy the two-character minimum');
 SELECT throws_ok($$SELECT public.register_beneficiary_atomic(repeat('a', 5000), NULL, 'Tyre', '22222222-2222-2222-2222-222222222222')$$,
     'AL400', NULL, 'very long input is rejected before processing');
 SELECT throws_ok($$SELECT public.register_beneficiary_atomic('!!!', NULL, 'Tyre', '22222222-2222-2222-2222-222222222222')$$,
@@ -58,10 +62,22 @@ SELECT lives_ok($$SELECT public.register_beneficiary_atomic('  Abou   Khalil  ',
 SELECT is((SELECT family_name::text FROM public.beneficiaries), 'Abou Khalil', 'spaces are tidied before saving');
 SELECT lives_ok($$SELECT public.register_beneficiary_atomic('Khoury', '+96170123456', 'Beirut', '22222222-2222-2222-2222-222222222222')$$,
     'international phone format is accepted');
+SELECT is(
+    private.count_family_name_characters(repeat(U&'\+010400', 75) || U&'\00A0\2003' || repeat('B', 75)),
+    150, 'counts Unicode code points and ignores Unicode whitespace');
+SELECT is(
+    public.register_beneficiary_atomic(repeat('A', 75) || '   ' || repeat('B', 75), NULL, 'Tyre', '22222222-2222-2222-2222-222222222222') ->> 'family_name',
+    repeat('A', 75) || ' ' || repeat('B', 75), '150 non-whitespace characters and an internal space are returned');
+SELECT is((SELECT char_length(family_name) FROM public.beneficiaries
+    WHERE family_name = repeat('A', 75) || ' ' || repeat('B', 75)), 151,
+    'the full name, including the internal space, is stored');
 
 -- ==================================== table rules (direct inserts and updates)
 SELECT throws_ok($$INSERT INTO public.beneficiaries (family_name, area, registered_by) VALUES (' ', 'Tyre', '22222222-2222-2222-2222-222222222222')$$,
     '23514', NULL, 'table refuses a blank family name');
+SELECT throws_ok($$INSERT INTO public.beneficiaries (family_name, area, registered_by)
+    VALUES (repeat('a', 75) || ' ' || repeat('b', 76), 'Tyre', '22222222-2222-2222-2222-222222222222')$$,
+    '23514', NULL, 'table also refuses 151 non-whitespace family name characters');
 SELECT throws_ok($$INSERT INTO public.beneficiaries (family_name, area, registered_by) VALUES ('Nassar', '   ', '22222222-2222-2222-2222-222222222222')$$,
     '23514', NULL, 'table refuses a blank area');
 SELECT throws_ok($$UPDATE public.beneficiaries SET status = 'deleted'$$,

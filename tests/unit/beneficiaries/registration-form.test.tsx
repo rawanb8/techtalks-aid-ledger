@@ -1,11 +1,43 @@
+import { FunctionsFetchError, FunctionsHttpError } from "@supabase/supabase-js";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BeneficiaryRegistrationForm } from "../../../src/features/beneficiaries/BeneficiaryRegistrationForm";
+import type { BeneficiaryRegistrationData } from "../../../src/types/beneficiary-registration";
+
+const invoke = vi.hoisted(() => vi.fn());
+
+vi.mock("../../../src/lib/supabase/browser", () => ({
+  getSupabaseBrowserClient: () => ({ functions: { invoke } }),
+}));
+
+const saved: BeneficiaryRegistrationData = {
+  id: "d3cf6deb-a027-4017-a28c-85e63faf9ff4",
+  family_name: "El Haddad",
+  status: "active",
+  qr_token: "11a0de74-fcfd-43bd-99b7-b8a56cb6f7b6",
+  possible_duplicates: [],
+};
+
+function savedResponse(data: unknown = saved, status = 201) {
+  return { data: { success: true, data }, error: null, response: new Response(null, { status }) };
+}
+
+function goToConfirmation() {
+  fireEvent.change(screen.getByRole("textbox", { name: "Family name" }), {
+    target: { value: "Haddad" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Saida" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Phone number (optional)" }), {
+    target: { value: "03 123 456" },
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Data consent received" }));
+  fireEvent.click(screen.getByRole("button", { name: "Preview duplicate check" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue to confirmation" }));
+  return screen.getByRole("button", { name: "Register household" });
+}
 
 describe("beneficiary registration form", () => {
-  afterEach(() => {
-    window.history.replaceState(null, "", window.location.pathname);
-  });
+  beforeEach(() => invoke.mockReset());
 
   it("blocks submission with native validation", () => {
     render(<BeneficiaryRegistrationForm />);
@@ -25,8 +57,8 @@ describe("beneficiary registration form", () => {
     expect(phone.validity.valid).toBe(true);
     expect(submit).not.toHaveBeenCalled();
     expect(familyName).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByRole("status", { name: "Validation result" })).toBeEmptyDOMElement();
-    expect(screen.queryByRole("heading", { name: /Check these details/ })).not.toBeInTheDocument();
+    expect(invoke).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "Check duplicates" })).not.toBeInTheDocument();
 
     fireEvent.change(familyName, { target: { value: "El Haddad" } });
     expect(familyName).not.toHaveAttribute("aria-invalid");
@@ -61,7 +93,8 @@ describe("beneficiary registration form", () => {
     expect(familyName.form?.checkValidity()).toBe(true);
   });
 
-  it("updates counters and suggestions and validates a demo with no phone", async () => {
+  it("preserves the three steps and shows a receipt after successful registration without a phone", async () => {
+    invoke.mockResolvedValueOnce(savedResponse());
     render(<BeneficiaryRegistrationForm />);
     const familyName = screen.getByRole("textbox", { name: "Family name" });
     const area = screen.getByRole("textbox", { name: "Area" });
@@ -90,19 +123,24 @@ describe("beneficiary registration form", () => {
     fireEvent.click(submitButton);
 
     expect(await screen.findByRole("heading", { name: "Check duplicates" })).toHaveFocus();
-    expect(screen.getByText(/Duplicate checking is unavailable/)).toBeVisible();
+    expect(screen.getByText(/Possible duplicates are checked when you register/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Continue to confirmation" }));
     expect(screen.getByRole("heading", { name: "Confirm & register" })).toHaveFocus();
     expect(screen.getByText("El Haddad")).toBeVisible();
     expect(screen.getByText("Not provided")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Complete demo" }));
+    expect(invoke).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Register household" }));
 
-    const validatedButton = screen.getByRole("button", { name: "Details validated" });
-    const result = screen.getByRole("status", { name: "Validation result" });
-    expect(result).toHaveTextContent("Household details validated!");
-    expect(result).toHaveTextContent(
-      "All required information passed validation. No record has been saved.",
-    );
+    const result = await screen.findByRole("status", { name: "Registration result" });
+    expect(result).toHaveTextContent("Household registered");
+    expect(result).toHaveTextContent(saved.id);
+    expect(result).toHaveTextContent(saved.qr_token);
+    expect(result).not.toHaveTextContent("Possible duplicate matches");
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("register-beneficiary", {
+      method: "POST",
+      body: { family_name: "El Haddad", area: "Tripoli" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Register another household" }));
     expect(screen.getByRole("textbox", { name: "Family name" })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "Area" })).toHaveValue("");
     expect(screen.getByRole("checkbox", { name: "Data consent received" })).not.toBeChecked();
@@ -113,39 +151,122 @@ describe("beneficiary registration form", () => {
     expect(screen.getByText("0/150")).toBeVisible();
     expect(screen.getByText("0/100")).toBeVisible();
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Area" }), {
-      target: { value: "Beirut" },
-    });
-    expect(validatedButton).toHaveAccessibleName("Preview duplicate check");
-    expect(result).toBeEmptyDOMElement();
+    expect(result).not.toBeInTheDocument();
   });
 
-  it("shows a simulated error and can retry with the same details", async () => {
+  it("treats possible duplicates as warnings on a successful registration", async () => {
+    invoke.mockResolvedValueOnce(
+      savedResponse({
+        ...saved,
+        possible_duplicates: [
+          { beneficiary_id: "06a270a0-ad12-414e-88cf-883732d1e99c", review_status: "pending" },
+        ],
+      }),
+    );
     render(<BeneficiaryRegistrationForm />);
+    fireEvent.click(goToConfirmation());
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Family name" }), {
-      target: { value: "Haddad" },
+    const result = await screen.findByRole("status", { name: "Registration result" });
+    expect(result).toHaveTextContent("Household registered");
+    expect(result).toHaveTextContent("Possible duplicate matches (1). Pending coordinator review.");
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("register-beneficiary", {
+      method: "POST",
+      body: { family_name: "Haddad", area: "Saida", phone: "+9613123456" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Saida" }));
-    const phone = screen.getByRole("textbox", { name: "Phone number (optional)" });
-    fireEvent.change(phone, { target: { value: "03 123 456" } });
-    const consent = screen.getByRole("checkbox", { name: "Data consent received" });
-    fireEvent.click(consent);
-    window.history.replaceState(null, "", "?simulateError=1");
-    fireEvent.click(screen.getByRole("button", { name: "Preview duplicate check" }));
+  });
 
-    expect(await screen.findByText(/Simulated error/)).toBeVisible();
-    expect(screen.getByRole("status", { name: "Validation result" })).toBeEmptyDOMElement();
-    expect(screen.getByRole("textbox", { name: "Area" })).toHaveValue("Saida");
-    expect(phone).toHaveValue("03 123 456");
-    expect(consent).toBeChecked();
+  it.each([
+    [400, /registration information was rejected/],
+    [401, /Your session has expired/],
+    [403, /does not have permission/],
+    [500, /server could not confirm registration/],
+  ])("handles HTTP %s and preserves data for correction", async (status, message) => {
+    const response = Response.json({ success: false, error: "private API details" }, { status });
+    invoke.mockResolvedValueOnce({ data: null, error: new FunctionsHttpError(response), response });
+    render(<BeneficiaryRegistrationForm />);
+    fireEvent.click(goToConfirmation());
 
-    window.history.replaceState(null, "", window.location.pathname);
-    fireEvent.click(screen.getByRole("button", { name: "Preview duplicate check" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Continue to confirmation" }));
+    expect(await screen.findByText(message)).toHaveTextContent(
+      "Your entries are still in this form",
+    );
+    expect(screen.queryByText(/private API details/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Registration result" })).not.toBeInTheDocument();
     expect(screen.getByText("03 123 456")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Complete demo" }));
-    expect(screen.getByText("Household details validated!")).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "Phone number (optional)" })).toHaveValue("");
+    expect(invoke).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("textbox", { name: "Family name" })).toHaveValue("Haddad");
+    expect(screen.getByRole("textbox", { name: "Area" })).toHaveValue("Saida");
+    expect(screen.getByRole("textbox", { name: "Phone number (optional)" })).toHaveValue(
+      "03 123 456",
+    );
+    expect(screen.getByRole("checkbox", { name: "Data consent received" })).toBeChecked();
+  });
+
+  it("keeps details after a network failure and sends a new request only on a manual retry", async () => {
+    invoke
+      .mockResolvedValueOnce({ data: null, error: new FunctionsFetchError(new Error("network")) })
+      .mockResolvedValueOnce(savedResponse());
+    render(<BeneficiaryRegistrationForm />);
+    fireEvent.click(goToConfirmation());
+
+    expect(await screen.findByText(/Connection interrupted/)).toBeVisible();
+    expect(screen.getByText("03 123 456")).toBeVisible();
+    expect(invoke).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Register household" }));
+    expect(await screen.findByText("Household registered")).toBeVisible();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke.mock.calls[1]).toEqual(invoke.mock.calls[0]);
+  });
+
+  it.each([
+    ["malformed result", savedResponse({ ...saved, qr_token: null })],
+    [
+      "unexpected duplicate review status",
+      savedResponse({
+        ...saved,
+        possible_duplicates: [{ beneficiary_id: saved.id, review_status: "confirmed" }],
+      }),
+    ],
+    [
+      "failure payload with a success status",
+      {
+        ...savedResponse(),
+        data: { success: false, error: "Private response details" },
+      },
+    ],
+    ["wrong status", savedResponse(saved, 200)],
+  ])("shows an error for a %s", async (_name, response) => {
+    invoke.mockResolvedValueOnce(response);
+    render(<BeneficiaryRegistrationForm />);
+    fireEvent.click(goToConfirmation());
+
+    expect(await screen.findByText(/registration response could not be verified/)).toBeVisible();
+    expect(screen.queryByText("Household registered")).not.toBeInTheDocument();
+    expect(screen.queryByText("Private response details")).not.toBeInTheDocument();
+    expect(screen.getByText("03 123 456")).toBeVisible();
+  });
+
+  it("shows pending feedback and blocks repeat submissions until the request settles", async () => {
+    const result = Promise.withResolvers<ReturnType<typeof savedResponse>>();
+    invoke.mockReturnValueOnce(result.promise);
+    render(<BeneficiaryRegistrationForm />);
+    const button = goToConfirmation();
+    fireEvent.click(button);
+
+    const loading = screen.getByRole("status");
+    expect(loading).toHaveTextContent("Loading...");
+    expect(loading).toHaveTextContent("Just a moment, please.");
+    expect(button).toHaveAccessibleName("Registering…");
+    expect(button).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+    fireEvent.click(button);
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Household registered")).not.toBeInTheDocument();
+
+    result.resolve(savedResponse());
+    expect(await screen.findByText("Household registered")).toBeVisible();
+    expect(loading).not.toBeInTheDocument();
+    expect(invoke).toHaveBeenCalledOnce();
   });
 });

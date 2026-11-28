@@ -33,6 +33,19 @@ describe("beneficiary registration validation", () => {
     },
   );
 
+  it("ignores Unicode separators and counts every letter around the upper limit", () => {
+    const family_name = `${"𐐀".repeat(75)}\u00a0\u2003${"ب".repeat(75)}`;
+    expect(countFamilyNameCharacters(family_name)).toBe(150);
+    expect(validateRegistration({ ...validFields, family_name })).toMatchObject({
+      valid: true,
+      payload: { family_name },
+    });
+    expect(validateRegistration({ ...validFields, family_name: `${family_name}ب` })).toMatchObject({
+      valid: false,
+      errors: { family_name: expect.any(String) },
+    });
+  });
+
   it.each(["  ", "أ".repeat(101)])("rejects invalid area %j", (area) => {
     expect(validateRegistration({ ...validFields, area })).toMatchObject({
       valid: false,

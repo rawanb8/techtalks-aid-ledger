@@ -1,0 +1,165 @@
+import { corsHeaders } from "@supabase/supabase-js/cors";
+import {
+  countFamilyNameCharacters,
+  FAMILY_NAME_LIMIT,
+  FAMILY_NAME_MIN,
+  type BeneficiaryRegistrationData,
+  type BeneficiaryRegistrationRequest,
+  type BeneficiaryRegistrationResponse,
+} from "../_shared/beneficiary-registration.ts";
+
+interface RegistrationRpcArgs {
+  p_family_name: string;
+  p_area: string;
+  p_phone: string | null;
+  p_registered_by: string;
+}
+
+interface RegistrationDependencies {
+  verifyUser(token: string): Promise<{
+    data: { user: { id: string } | null };
+    error: { status?: number } | null;
+  }>;
+  findStaff(userId: string): PromiseLike<{ data: { role: string } | null; error: unknown }>;
+  register(args: RegistrationRpcArgs): PromiseLike<{ data: unknown; error: unknown }>;
+}
+
+const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const normalizedPhonePattern = /^\+[1-9]\d{1,14}$/;
+const responseHeaders = {
+  ...corsHeaders,
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Cache-Control": "no-store",
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" && uuidPattern.test(value);
+}
+
+function validateRegistration(body: unknown): BeneficiaryRegistrationRequest | string {
+  if (!isRecord(body)) return "Invalid request body";
+
+  const { family_name, area, phone } = body;
+  const familyName = typeof family_name === "string" ? family_name.trim() : "";
+  const familyNameLength = countFamilyNameCharacters(familyName);
+  if (familyNameLength < FAMILY_NAME_MIN || familyNameLength > FAMILY_NAME_LIMIT) {
+    return "Family name must contain 2–150 non-whitespace characters";
+  }
+
+  const cleanArea = typeof area === "string" ? area.trim() : "";
+  if (!cleanArea || Array.from(cleanArea).length > 100) {
+    return "Area must contain 1–100 characters";
+  }
+
+  if (phone === undefined) return { family_name: familyName, area: cleanArea };
+
+  const cleanPhone = typeof phone === "string" ? phone.trim() : "";
+  if (!normalizedPhonePattern.test(cleanPhone))
+    return "Phone must use normalized international format";
+
+  return { family_name: familyName, area: cleanArea, phone: cleanPhone };
+}
+
+// The RPC returns the committed household and its initial review warnings together.
+function parseRegistrationData(data: unknown): BeneficiaryRegistrationData | null {
+  if (!isRecord(data)) return null;
+
+  const { id, family_name, status, qr_token, possible_duplicates } = data;
+  if (
+    !isUuid(id) ||
+    typeof family_name !== "string" ||
+    status !== "active" ||
+    !isUuid(qr_token) ||
+    !Array.isArray(possible_duplicates)
+  ) {
+    return null;
+  }
+
+  const warnings: BeneficiaryRegistrationData["possible_duplicates"] = [];
+  for (const match of possible_duplicates) {
+    if (!isRecord(match) || !isUuid(match.beneficiary_id) || match.review_status !== "pending") {
+      return null;
+    }
+    warnings.push({ beneficiary_id: match.beneficiary_id, review_status: match.review_status });
+  }
+
+  return { id, family_name, status, qr_token, possible_duplicates: warnings };
+}
+
+function respond(body: BeneficiaryRegistrationResponse, status: number) {
+  return Response.json(body, { status, headers: responseHeaders });
+}
+
+function failure(status: number, error: string) {
+  return respond({ success: false, error }, status);
+}
+
+function serverFailure(message: string) {
+  console.error(message);
+  return failure(500, "Registration failed");
+}
+
+export function createRegistrationHandler({
+  verifyUser,
+  findStaff,
+  register,
+}: RegistrationDependencies) {
+  return async (req: Request) => {
+    if (req.method === "OPTIONS")
+      return new Response(null, { status: 204, headers: responseHeaders });
+    if (req.method !== "POST") return failure(405, "Method not allowed");
+
+    const token = req.headers.get("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+    if (!token) return failure(401, "Authentication required");
+
+    try {
+      const { data: auth, error: authError } = await verifyUser(token);
+      if (authError?.status === 0 || (authError?.status ?? 0) >= 500) {
+        return serverFailure("Registration authentication service unavailable");
+      }
+      if (authError || !auth.user) return failure(401, "Invalid session");
+
+      const userId = auth.user.id;
+      const { data: staff, error: staffError } = await findStaff(userId);
+      if (staffError) return serverFailure("Registration staff lookup failed");
+      if (staff?.role !== "volunteer" && staff?.role !== "coordinator") {
+        return failure(403, "Access denied");
+      }
+
+      let body: unknown;
+      try {
+        body = await req.json();
+      } catch {
+        return failure(400, "Invalid JSON body");
+      }
+
+      const input = validateRegistration(body);
+      if (typeof input === "string") return failure(400, input);
+
+      const { data, error } = await register({
+        p_family_name: input.family_name,
+        p_area: input.area,
+        p_phone: input.phone ?? null,
+        p_registered_by: userId,
+      });
+      if (error) {
+        if (isRecord(error)) {
+          if (error.code === "AL400") return failure(400, "Invalid registration information");
+          if (error.code === "AL403") return failure(403, "Access denied");
+        }
+        return serverFailure("Registration RPC failed");
+      }
+
+      const registration = parseRegistrationData(data);
+      if (!registration) return serverFailure("Registration RPC returned an invalid result");
+
+      return respond({ success: true, data: registration }, 201);
+    } catch {
+      return serverFailure("Unexpected registration error");
+    }
+  };
+}

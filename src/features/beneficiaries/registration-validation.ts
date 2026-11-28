@@ -1,6 +1,11 @@
+import {
+  countFamilyNameCharacters,
+  FAMILY_NAME_LIMIT,
+  FAMILY_NAME_MIN,
+} from "../../../supabase/functions/_shared/beneficiary-registration";
 import type { BeneficiaryRegistrationRequest } from "../../types/beneficiary-registration";
 
-export const FAMILY_NAME_LIMIT = 150;
+export { countFamilyNameCharacters, FAMILY_NAME_LIMIT };
 export const AREA_LIMIT = 100;
 
 export type RegistrationFields = Required<BeneficiaryRegistrationRequest>;
@@ -9,10 +14,6 @@ export type RegistrationErrors = Partial<Record<keyof RegistrationFields, string
 type ValidationResult =
   | { valid: true; payload: BeneficiaryRegistrationRequest }
   | { valid: false; errors: RegistrationErrors };
-
-export function countFamilyNameCharacters(value: string) {
-  return Array.from(value.replace(/\s/g, "")).length;
-}
 
 export function countAreaCharacters(value: string) {
   return Array.from(value.trim()).length;
@@ -42,7 +43,7 @@ export function validateRegistration(fields: RegistrationFields): ValidationResu
 
   if (familyNameLength === 0) {
     errors.family_name = "Enter the family name.";
-  } else if (familyNameLength < 2 || familyNameLength > FAMILY_NAME_LIMIT) {
+  } else if (familyNameLength < FAMILY_NAME_MIN || familyNameLength > FAMILY_NAME_LIMIT) {
     errors.family_name = "Enter 2–150 characters, excluding spaces.";
   }
 
