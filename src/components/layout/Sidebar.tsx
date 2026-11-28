@@ -9,6 +9,7 @@ import { cn } from "../../lib/cn";
 import { getNavItemsForRole, getQuickActionsForRole, isActivePath } from "../../lib/navigation";
 import { ROLE_LABELS, type UserRole } from "../../types/auth";
 import { Icon, type IconName } from "../icons";
+import { CalmPattern } from "../ui/CalmPattern";
 
 import { Brand } from "./Brand";
 
@@ -32,14 +33,21 @@ export function Sidebar({ role, collapsed = false, onNavigate, counts }: Sidebar
   const actions = getQuickActionsForRole(role);
 
   return (
-    <div className="flex h-full flex-col border-r border-line bg-surface">
-      <div className={cn("flex h-16 items-center", collapsed ? "justify-center px-3" : "px-5")}>
-        <Brand collapsed={collapsed} onNavigate={onNavigate} />
+    <div className="relative flex h-full flex-col overflow-hidden border-r border-line-inverse bg-inverse text-on-inverse">
+      <CalmPattern className="top-auto h-72 text-on-inverse/[0.06]" />
+
+      <div
+        className={cn(
+          "relative flex h-16 items-center",
+          collapsed ? "justify-center px-3" : "px-5",
+        )}
+      >
+        <Brand on="dark" collapsed={collapsed} onNavigate={onNavigate} />
       </div>
 
       <nav
         aria-label="Main navigation"
-        className={cn("flex-1 overflow-y-auto pb-6 pt-4", collapsed ? "px-3" : "px-4")}
+        className={cn("relative flex-1 overflow-y-auto pb-6 pt-4", collapsed ? "px-3" : "px-4")}
       >
         <NavGroup label="Operations" collapsed={collapsed}>
           {items.map((item) => (
@@ -71,11 +79,11 @@ export function Sidebar({ role, collapsed = false, onNavigate, counts }: Sidebar
         </NavGroup>
       </nav>
 
-      <div className={cn("p-3", collapsed && "hidden")}>
-        <div className="flex items-start justify-between gap-2 rounded-2xl border border-line bg-surface-raised px-4 py-3">
+      <div className={cn("relative p-3", collapsed && "hidden")}>
+        <div className="flex items-start justify-between gap-2 rounded-2xl border border-line-inverse bg-inverse-active px-4 py-3">
           <div className="min-w-0 leading-snug">
-            <p className="truncate text-sm font-semibold text-ink">{SITE.organization}</p>
-            <p className="truncate text-xs text-ink-muted">NGO {ROLE_LABELS[role]}</p>
+            <p className="truncate text-sm font-semibold text-on-inverse">{SITE.organization}</p>
+            <p className="truncate text-xs text-on-inverse-muted">NGO {ROLE_LABELS[role]}</p>
           </div>
           <span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />
         </div>
@@ -99,7 +107,7 @@ function NavGroup({
     <div className={className}>
       <p
         className={cn(
-          "px-3 pb-2 text-[11px] font-semibold tracking-[0.14em] text-ink-subtle uppercase",
+          "px-3 pb-2 text-[11px] font-semibold tracking-[0.14em] text-on-inverse-muted uppercase",
           collapsed && "sr-only",
         )}
       >
@@ -132,11 +140,17 @@ function NavLink({ href, icon, label, active, collapsed, count, onNavigate }: Na
           "relative flex items-center gap-3 rounded-xl py-2.5 text-sm font-medium transition-colors",
           collapsed ? "justify-center px-0" : "px-3",
           active
-            ? "bg-primary-soft text-primary-strong"
-            : "text-ink-muted hover:bg-surface-muted hover:text-ink",
+            ? "bg-on-inverse/[0.14] font-semibold text-on-inverse"
+            : "text-on-inverse-muted hover:bg-on-inverse/[0.08] hover:text-on-inverse",
         )}
       >
-        <Icon name={icon} size="md" className={active ? "text-primary" : undefined} />
+        {active && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-2 left-0 w-1 rounded-full bg-accent"
+          />
+        )}
+        <Icon name={icon} size="md" className={active ? "text-accent" : undefined} />
         <span className={cn("flex-1", collapsed && "sr-only")}>{label}</span>
         {count !== undefined && count > 0 && (
           <span

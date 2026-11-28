@@ -90,7 +90,7 @@ export function AppShell({ children, role, user, sessionActions, navCounts }: Ap
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close navigation menu"
-                className="absolute right-3 top-3.5 z-10 flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted"
+                className="absolute right-3 top-3.5 z-10 flex h-9 w-9 items-center justify-center rounded-lg text-on-inverse-muted hover:bg-inverse-hover hover:text-on-inverse"
               >
                 <Icon name="close" size="md" />
               </button>
