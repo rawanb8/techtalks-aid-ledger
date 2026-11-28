@@ -112,6 +112,18 @@ ALTER TABLE public.duplicate_reviews
     ADD COLUMN match_score numeric(4, 3) CHECK (match_score BETWEEN 0 AND 1),
     ADD COLUMN match_reasons text[] NOT NULL DEFAULT '{}';
 
+-- Table-level rules, so bad rows are refused even if they bypass the functions
+-- (seed scripts, the Table Editor, a future Edge Function).
+ALTER TABLE public.beneficiaries
+    ADD CONSTRAINT beneficiaries_family_name_valid
+        CHECK (char_length(btrim(family_name)) >= 2 AND family_name !~ '[[:cntrl:]]'),
+    ADD CONSTRAINT beneficiaries_area_valid
+        CHECK (btrim(area) <> '' AND area !~ '[[:cntrl:]]');
+
+ALTER TABLE public.duplicate_reviews
+    ADD CONSTRAINT duplicate_reviews_reasons_known
+        CHECK (match_reasons <@ ARRAY['same_phone', 'same_name', 'similar_name', 'same_area']::text[]);
+
 -- ---------------------------------------------------------------------------
 -- 3. Explainable matching (AID-92)
 --
@@ -209,14 +221,36 @@ DECLARE
     v_lock bigint;
     v_duplicates jsonb;
 BEGIN
-    IF private.staff_role_of(p_registered_by) IS NULL THEN
+    IF p_registered_by IS NULL OR private.staff_role_of(p_registered_by) IS NULL THEN
         RAISE EXCEPTION 'Access denied' USING ERRCODE = 'AL403';
     END IF;
 
+    -- Same rules as the register-beneficiary Edge Function, enforced again here
+    -- because this function is the last step before the data is saved.
+    -- Very long raw input is refused before any text processing.
+    IF char_length(COALESCE(p_family_name, '')) > 500
+       OR char_length(COALESCE(p_area, '')) > 500
+       OR char_length(COALESCE(p_phone, '')) > 50 THEN
+        RAISE EXCEPTION 'Input is too long' USING ERRCODE = 'AL400';
+    END IF;
+
     IF char_length(v_family_name) NOT BETWEEN 2 AND 150
-       OR char_length(v_area) NOT BETWEEN 1 AND 100
-       OR char_length(COALESCE(v_phone, '')) > 20 THEN
-        RAISE EXCEPTION 'Invalid registration details' USING ERRCODE = 'AL400';
+       OR v_family_name !~ '[[:alpha:]]'
+       OR v_family_name ~ '[[:cntrl:]]' THEN
+        RAISE EXCEPTION 'Family name must have 2 to 150 characters and contain letters'
+            USING ERRCODE = 'AL400';
+    END IF;
+
+    IF char_length(v_area) NOT BETWEEN 1 AND 100
+       OR v_area !~ '[[:alnum:]]'
+       OR v_area ~ '[[:cntrl:]]' THEN
+        RAISE EXCEPTION 'Area must have 1 to 100 characters' USING ERRCODE = 'AL400';
+    END IF;
+
+    -- International format, e.g. +96170123456 (E.164, same as the Edge Function).
+    IF v_phone IS NOT NULL AND v_phone !~ '^\+[1-9][0-9]{1,14}$' THEN
+        RAISE EXCEPTION 'Phone must use international format, e.g. +96170123456'
+            USING ERRCODE = 'AL400';
     END IF;
 
     -- Serialize registrations that share a name or phone, so two simultaneous
@@ -305,7 +339,19 @@ GRANT SELECT ON public.duplicate_review_details TO authenticated;
 -- 6. Confirm or dismiss a review (API-04, AID-94).
 --    Called by supabase/functions/review-duplicate with the verified user id.
 --    Error codes: AL400 bad input, AL403 not a coordinator, AL404 no such
---    review, AL409 already resolved.
+--    review, AL409 already resolved, AL410 the matched household is itself
+--    a confirmed duplicate (confirm against the original household instead).
+--
+--    Household status rules when confirming:
+--      newer household active    -> duplicate
+--      newer household inactive  -> duplicate (it is the same family, so it
+--                                   must never be reactivated as a separate one)
+--      newer household duplicate -> unchanged (already confirmed elsewhere)
+--      matched household duplicate -> refused with AL410, so a family is never
+--                                   left with only duplicate records
+--      matched household inactive  -> allowed; returned as matched_status so
+--                                   the screen can show it
+--    Dismissing never changes either household.
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.review_duplicate(
     p_review_id uuid,
@@ -319,13 +365,16 @@ SET search_path = ''
 AS $$
 DECLARE
     v_review public.duplicate_reviews%ROWTYPE;
+    v_previous_status text;
     v_beneficiary_status text;
+    v_matched_status text;
 BEGIN
-    IF p_decision IS NULL OR p_decision NOT IN ('confirmed', 'dismissed') THEN
-        RAISE EXCEPTION 'Decision must be confirmed or dismissed' USING ERRCODE = 'AL400';
+    IF p_review_id IS NULL OR p_decision IS NULL OR p_decision NOT IN ('confirmed', 'dismissed') THEN
+        RAISE EXCEPTION 'Review ID and a decision of confirmed or dismissed are required'
+            USING ERRCODE = 'AL400';
     END IF;
 
-    IF private.staff_role_of(p_reviewer) IS DISTINCT FROM 'coordinator' THEN
+    IF p_reviewer IS NULL OR private.staff_role_of(p_reviewer) IS DISTINCT FROM 'coordinator' THEN
         RAISE EXCEPTION 'Only coordinators can review duplicates' USING ERRCODE = 'AL403';
     END IF;
 
@@ -340,16 +389,31 @@ BEGIN
         RAISE EXCEPTION 'Review already resolved' USING ERRCODE = 'AL409';
     END IF;
 
+    -- Lock both households in a fixed order (no deadlocks), so their statuses
+    -- can't change between this check and the update below.
+    PERFORM 1 FROM public.beneficiaries
+    WHERE id IN (v_review.beneficiary_id, v_review.matched_beneficiary_id)
+    ORDER BY id
+    FOR UPDATE;
+
+    SELECT status INTO v_previous_status FROM public.beneficiaries WHERE id = v_review.beneficiary_id;
+    SELECT status INTO v_matched_status FROM public.beneficiaries WHERE id = v_review.matched_beneficiary_id;
+
+    IF p_decision = 'confirmed' AND v_matched_status = 'duplicate' THEN
+        RAISE EXCEPTION 'The matched household is already marked as a duplicate'
+            USING ERRCODE = 'AL410';
+    END IF;
+
     UPDATE public.duplicate_reviews
     SET status = p_decision, reviewed_by = p_reviewer, reviewed_at = now()
     WHERE id = p_review_id
     RETURNING * INTO v_review;
 
-    -- Confirmed: the newer registration becomes "duplicate" and can no longer be
-    -- assigned to rounds. Records are kept; nothing is merged or deleted.
+    -- Confirmed: the newer registration becomes "duplicate" (active or inactive)
+    -- and can no longer be assigned to rounds. Nothing is merged or deleted.
     IF p_decision = 'confirmed' THEN
         UPDATE public.beneficiaries SET status = 'duplicate'
-        WHERE id = v_review.beneficiary_id AND status = 'active';
+        WHERE id = v_review.beneficiary_id AND status IN ('active', 'inactive');
     END IF;
 
     SELECT status INTO v_beneficiary_status FROM public.beneficiaries WHERE id = v_review.beneficiary_id;
@@ -359,7 +423,10 @@ BEGIN
         'status', v_review.status,
         'reviewed_at', v_review.reviewed_at,
         'beneficiary_id', v_review.beneficiary_id,
-        'beneficiary_status', v_beneficiary_status
+        'beneficiary_status', v_beneficiary_status,
+        'previous_beneficiary_status', v_previous_status,
+        'matched_beneficiary_id', v_review.matched_beneficiary_id,
+        'matched_status', v_matched_status
     );
 END;
 $$;

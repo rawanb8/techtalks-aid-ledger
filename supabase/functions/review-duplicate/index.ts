@@ -1,8 +1,10 @@
 /// <reference lib="deno.ns" />
-// API-04 — Duplicate review decision (TDD 5.2). Coordinators only.
+// API-04: Duplicate review decision (TDD 5.2). Coordinators only.
 // POST { review_id: uuid, decision: "confirmed" | "dismissed" }
-// The role check, row lock and status updates happen in the SQL function
+// The role check, row locks and status updates happen in the SQL function
 // public.review_duplicate, so a second decision on the same review gets 409.
+// Called from the browser with supabase.functions.invoke, so it answers the
+// CORS preflight (OPTIONS) and sends CORS headers on every response.
 // Full npm specifier so this file also works when pasted into the Dashboard editor.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -22,21 +24,51 @@ const SQL_ERRORS: Record<string, { status: number; error: string }> = {
   AL403: { status: 403, error: "You do not have permission to perform this action." },
   AL404: { status: 404, error: "Review not found" },
   AL409: { status: 409, error: "This review has already been resolved" },
+  AL410: {
+    status: 409,
+    error: "The matched household is already marked as a duplicate. Review it against the original household instead.",
+  },
 };
 
-function respond(body: unknown, status: number) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "Content-Type": "application/json",
-      "Cache-Control": "no-store",
-    },
-  });
+// CORS. By default any origin may call (requests are authorized by the user's
+// Bearer token, not cookies). To restrict it, set the ALLOWED_ORIGINS secret to
+// a comma-separated list, e.g. "http://localhost:3000,https://aidledger.vercel.app".
+const allowedOrigins = (Deno.env.get("ALLOWED_ORIGINS") ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+function corsHeaders(req: Request): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Max-Age": "86400",
+  };
+  if (allowedOrigins.length === 0) {
+    headers["Access-Control-Allow-Origin"] = "*";
+  } else {
+    const origin = req.headers.get("Origin") ?? "";
+    if (allowedOrigins.includes(origin)) headers["Access-Control-Allow-Origin"] = origin;
+    headers["Vary"] = "Origin";
+  }
+  return headers;
 }
 
 Deno.serve(async (req: Request) => {
+  const cors = corsHeaders(req);
+  const respond = (body: unknown, status: number, extra: Record<string, string> = {}) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...cors, ...extra, "Content-Type": "application/json", "Cache-Control": "no-store" },
+    });
+
+  // Browser preflight: no auth, no body.
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: cors });
+  }
+
   if (req.method !== "POST") {
-    return respond({ success: false, error: "Method not allowed" }, 405);
+    return respond({ success: false, error: "Method not allowed" }, 405, { Allow: "POST, OPTIONS" });
   }
 
   try {

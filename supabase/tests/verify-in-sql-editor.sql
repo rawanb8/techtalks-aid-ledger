@@ -37,9 +37,10 @@ BEGIN
 
     -- Checks below only look at these test records, so existing households
     -- in the project (which may legitimately match too) don't affect results.
-    v_json := public.register_beneficiary_atomic('Haddad', '+961 3 123 456', 'Saida', v);
+    v_json := public.register_beneficiary_atomic('Haddad', '+9613123456', 'Saida', v);
     v_first := (v_json ->> 'id')::uuid;
-    v_json := public.register_beneficiary_atomic('Al Hadad', '03 123 456', 'Saida', v);
+    -- Same number typed with the trunk zero, different spelling of the name.
+    v_json := public.register_beneficiary_atomic('Al Hadad', '+96103123456', 'Saida', v);
     SELECT (d ->> 'review_id')::uuid INTO v_review
     FROM jsonb_array_elements(v_json -> 'possible_duplicates') d
     WHERE (d ->> 'beneficiary_id')::uuid = v_first;
@@ -59,6 +60,28 @@ BEGIN
     v_area := array_append(v_area, 'Duplicates'); v_name := array_append(v_name, 'Same name in another area is not flagged');
     v_pass := array_append(v_pass, NOT EXISTS (
         SELECT 1 FROM private.find_duplicate_candidates('Haddad', NULL, 'Baalbek', NULL, 50) WHERE beneficiary_id = v_first));
+
+    -- ------------------------------------------------ input validation
+    v_area := array_append(v_area, 'Validation'); v_name := array_append(v_name, 'Phone not in +961... format is refused (400)');
+    BEGIN
+        PERFORM public.register_beneficiary_atomic('Nassar', '70 123 456', 'Tyre', v);
+        v_pass := array_append(v_pass, false);
+    EXCEPTION WHEN SQLSTATE 'AL400' THEN v_pass := array_append(v_pass, true);
+    END;
+
+    v_area := array_append(v_area, 'Validation'); v_name := array_append(v_name, 'Family name without letters is refused (400)');
+    BEGIN
+        PERFORM public.register_beneficiary_atomic('!!!', NULL, 'Tyre', v);
+        v_pass := array_append(v_pass, false);
+    EXCEPTION WHEN SQLSTATE 'AL400' THEN v_pass := array_append(v_pass, true);
+    END;
+
+    v_area := array_append(v_area, 'Validation'); v_name := array_append(v_name, 'Blank area is refused by the table itself');
+    BEGIN
+        INSERT INTO public.beneficiaries (family_name, area, registered_by) VALUES ('Nassar', '  ', v);
+        v_pass := array_append(v_pass, false);
+    EXCEPTION WHEN check_violation THEN v_pass := array_append(v_pass, true);
+    END;
 
     -- -------------------------------------------------------- guests
     PERFORM set_config('role', 'anon', true);
@@ -152,6 +175,31 @@ BEGIN
         PERFORM public.review_duplicate(v_review, 'dismissed', c);
         v_pass := array_append(v_pass, false);
     EXCEPTION WHEN SQLSTATE 'AL409' THEN v_pass := array_append(v_pass, true);
+    END;
+
+    -- ------------------------------- inactive and duplicate households
+    -- Newer household is inactive: confirming marks it duplicate.
+    v_json := public.register_beneficiary_atomic('Verify Zogheib', NULL, 'Jbeil', v);
+    v_first := (v_json ->> 'id')::uuid;
+    v_json := public.register_beneficiary_atomic('Verify Zoghaib', NULL, 'Jbeil', v);
+    UPDATE public.beneficiaries SET status = 'inactive' WHERE id = (v_json ->> 'id')::uuid;
+    SELECT id INTO v_review FROM public.duplicate_reviews
+    WHERE beneficiary_id = (v_json ->> 'id')::uuid AND matched_beneficiary_id = v_first;
+    v_json := public.review_duplicate(v_review, 'confirmed', c);
+    v_area := array_append(v_area, 'Review decision'); v_name := array_append(v_name, 'Confirm marks an inactive newer household duplicate');
+    v_pass := array_append(v_pass, (v_json ->> 'beneficiary_status' = 'duplicate'));
+
+    -- Matched household is already a duplicate: confirming is refused.
+    v_json := public.register_beneficiary_atomic('Verify Zogheib', NULL, 'Jbeil', v);
+    SELECT id INTO v_review FROM public.duplicate_reviews
+    WHERE beneficiary_id = (v_json ->> 'id')::uuid LIMIT 1;
+    UPDATE public.beneficiaries SET status = 'duplicate'
+    WHERE id = (SELECT matched_beneficiary_id FROM public.duplicate_reviews WHERE id = v_review);
+    v_area := array_append(v_area, 'Review decision'); v_name := array_append(v_name, 'Cannot confirm against a household already marked duplicate (409)');
+    BEGIN
+        PERFORM public.review_duplicate(v_review, 'confirmed', c);
+        v_pass := array_append(v_pass, false);
+    EXCEPTION WHEN SQLSTATE 'AL410' THEN v_pass := array_append(v_pass, true);
     END;
 
     -- --------------------------------------------- 500-record benchmark

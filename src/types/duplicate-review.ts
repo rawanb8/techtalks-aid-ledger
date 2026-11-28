@@ -68,6 +68,12 @@ export interface ReviewDuplicateResult {
   review_id: string;
   status: DuplicateDecision;
   reviewed_at: string;
+  /** The newer registration. Confirming makes it "duplicate" (from active or inactive). */
   beneficiary_id: string;
   beneficiary_status: BeneficiaryStatus;
+  /** Its status before this decision. */
+  previous_beneficiary_status: BeneficiaryStatus;
+  /** The existing household. Never changed by a decision; may be "inactive". */
+  matched_beneficiary_id: string;
+  matched_status: BeneficiaryStatus;
 }

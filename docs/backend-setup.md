@@ -30,6 +30,12 @@ a new query, click **Run**, and wait for "Success".
 Run each one only once. If a file fails halfway, nothing from that file is kept;
 fix the error and run it again.
 
+If the second file stops with `beneficiaries_family_name_valid` or
+`beneficiaries_area_valid`, an existing household has a blank name or area.
+Find it with `select id, family_name, area from public.beneficiaries where
+char_length(btrim(family_name)) < 2 or btrim(area) = '';`, fix it in the Table
+Editor, and run the file again.
+
 ## 2. Deploy the review endpoint
 
 Dashboard → **Edge Functions** → **Deploy a new function** → **Via Editor**:
@@ -41,6 +47,11 @@ Dashboard → **Edge Functions** → **Deploy a new function** → **Via Editor*
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided automatically to
 hosted functions. Don't paste keys anywhere.
 
+Optional: to allow browser calls only from your own sites, add a secret in
+**Edge Functions → Secrets** named `ALLOWED_ORIGINS`, for example
+`http://localhost:3000,https://your-app.vercel.app`. Without it, any origin may
+call (each call still needs a signed-in coordinator).
+
 The registration endpoint (`register-beneficiary`, AID-71) is deployed the same way.
 It needs the function from step 1 (`register_beneficiary_atomic`).
 
@@ -48,8 +59,8 @@ It needs the function from step 1 (`register_beneficiary_atomic`).
 
 SQL Editor → new query → paste `supabase/tests/verify-in-sql-editor.sql` → **Run**.
 
-You get a table of 18 checks (permissions, duplicate matching, review decisions,
-and the 500-record benchmark) and a last row that should say **✅ all good**.
+You get a table of 23 checks (permissions, input validation, duplicate matching,
+review decisions including inactive households, and the 500-record benchmark) and a last row that should say **✅ all good**.
 The script removes all its test data and only checks its own test records, so
 it's safe to run on the shared project (with or without existing households) as
 often as you like.
@@ -67,5 +78,5 @@ step 1 was not applied.
 
 ## For whoever has Docker later
 
-The full test suites (`supabase/tests/00*.test.sql`, 60 checks) run with
-`npx supabase start` and then `npx supabase test db`. They're meant for CI.
+The full test suites (`supabase/tests/00*.test.sql`) run with
+`npx supabase start` and then `npx supabase test db` (98 checks). They're meant for CI.
