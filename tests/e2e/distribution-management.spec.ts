@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Locator } from "@playwright/test";
+import { ROUTES, assignmentHref, distributionHref } from "../../src/config/routes";
 
 test.skip(
   !process.env.AIDLEDGER_DISTRIBUTION_UI_TEST,
@@ -108,6 +109,11 @@ for (const width of [375, 834, 1440]) {
       caret: "initial",
     });
     await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
+    await expect(
+      page
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .getByText("Create round", { exact: true }),
+    ).toHaveAttribute("aria-current", "page");
     await roundDetails(page, `Food plan ${width}`);
     await page.getByRole("searchbox", { name: "Search households" }).fill("HH-0001");
     await page.getByRole("checkbox", { name: "Lantern household", exact: true }).check();
@@ -197,6 +203,24 @@ test("sidebar regression, browser history, drafts, assignment and pickup history
   page,
 }) => {
   await page.getByRole("link", { name: "Emergency Family Assistance" }).click();
+  await expect(page).toHaveURL(new RegExp(`${distributionHref("demo-round-2")}$`));
+  const roundHref = new URL(page.url()).pathname;
+  const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(crumbs.getByText("Round details", { exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.getByRole("link", { name: "Assign beneficiaries" }).click();
+  await expect(crumbs.getByRole("link", { name: "Round details" })).toHaveAttribute(
+    "href",
+    roundHref,
+  );
+  await expect(crumbs.getByText("Assign beneficiaries", { exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await crumbs.getByRole("link", { name: "Round details" }).click();
+  await expect(page).toHaveURL(new RegExp(`${roundHref}$`));
   await page.getByRole("link", { name: "Assign beneficiaries" }).click();
   await page.getByRole("searchbox", { name: "Search households" }).fill("HH-0001");
   await page.getByRole("checkbox", { name: "Lantern household", exact: true }).check();
@@ -245,6 +269,135 @@ test("sidebar regression, browser history, drafts, assignment and pickup history
   await expect(page.getByRole("link", { name: "Continue draft" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Resumable plan", exact: true })).toHaveCount(0);
 });
+
+for (const role of ["coordinator", "volunteer"] as const) {
+  test(`shared navigation, registration shell and logout for ${role}`, async ({
+    page,
+    context,
+  }) => {
+    const navigationDiagnostics: string[] = [];
+    page.on("console", (message) => {
+      if (message.text().includes("uncached data")) navigationDiagnostics.push(message.text());
+    });
+    const response = await page.request.post(`http://127.0.0.1:54329/auth/v1/token?role=${role}`);
+    const session = await response.json();
+    await context.clearCookies();
+    await context.addCookies([
+      {
+        name: "sb-127-auth-token",
+        value: `base64-${Buffer.from(JSON.stringify(session)).toString("base64url")}`,
+        url: "http://localhost:3100",
+        sameSite: "Lax",
+      },
+    ]);
+    await page.goto(ROUTES.dashboard);
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    await expect(nav.getByRole("link")).toHaveCount(role === "coordinator" ? 8 : 5);
+    await expect(
+      nav.getByRole("link", { name: "Register household", exact: true }),
+    ).toHaveAttribute("href", ROUTES.registerHousehold);
+    await expect(nav.getByRole("link", { name: "Scan QR code", exact: true })).toHaveAttribute(
+      "href",
+      ROUTES.verify,
+    );
+    if (role === "coordinator") {
+      await expect(page.getByRole("link", { name: "Plan a round" })).toBeVisible();
+      for (const [label, href] of [
+        ["Beneficiaries", ROUTES.beneficiaries],
+        ["Duplicate Reviews", ROUTES.duplicates],
+        ["Distributions", ROUTES.distributions],
+        ["QR Verification", ROUTES.verify],
+        ["Reports", ROUTES.reports],
+        ["Dashboard", ROUTES.dashboard],
+      ] as const) {
+        await nav.getByRole("link", { name: label, exact: true }).click();
+        await expect(page).toHaveURL(new RegExp(`${href}$`));
+        await expect(nav.getByRole("link", { name: label, exact: true })).toHaveAttribute(
+          "aria-current",
+          "page",
+        );
+      }
+    } else {
+      for (const href of [
+        ROUTES.duplicates,
+        ROUTES.distributions,
+        ROUTES.newDistribution,
+        distributionHref("demo-round-1"),
+        assignmentHref("demo-round-1"),
+        ROUTES.reports,
+      ]) {
+        await page.goto(href);
+        await expect(page).toHaveURL(new RegExp(`${ROUTES.dashboard}$`));
+      }
+    }
+    await nav.getByRole("link", { name: "Register household", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Register household", exact: true }),
+    ).toBeVisible();
+    await expect(nav).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Toggle navigation" })).toHaveCount(1);
+    await expect(page.getByRole("main")).toHaveCount(1);
+    const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+    await expect(crumbs.getByRole("link", { name: "Beneficiaries", exact: true })).toHaveAttribute(
+      "href",
+      ROUTES.beneficiaries,
+    );
+    await expect(crumbs.getByText("Register household", { exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const toggle = page.getByRole("button", { name: "Toggle navigation" });
+    await toggle.click();
+    await expect(nav.getByRole("link", { name: "Dashboard", exact: true })).toHaveAttribute(
+      "title",
+      "Dashboard",
+    );
+    await toggle.click();
+    await page.screenshot({
+      path: `build/navigation-${role}-registration-desktop.png`,
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog", { name: "Navigation menu" });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole("button", { name: "Close navigation menu" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect(toggle).toBeFocused();
+    await toggle.click();
+    await drawer.getByRole("link", { name: "Scan QR code", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${ROUTES.verify}$`));
+    await expect(drawer).toHaveCount(0);
+    await toggle.click();
+    await drawer.getByRole("link", { name: "Register household", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${ROUTES.registerHousehold}$`));
+    await expect(
+      page.getByRole("heading", { name: "Register household", exact: true }),
+    ).toBeVisible();
+    await fits(page);
+    await page.screenshot({
+      path: `build/navigation-${role}-registration-mobile.png`,
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page
+      .getByRole("button", { name: `Demo ${role === "coordinator" ? "Coordinator" : "Volunteer"}` })
+      .click();
+    await page.getByRole("button", { name: "Log out", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${ROUTES.login}$`));
+    for (const href of [
+      ROUTES.dashboard,
+      ROUTES.registerHousehold,
+      assignmentHref("demo-round-1"),
+    ]) {
+      await page.goto(href);
+      await expect(page).toHaveURL(new RegExp(`${ROUTES.login}$`));
+    }
+    expect(navigationDiagnostics).toEqual([]);
+  });
+}
 
 test("keyboard planning validates required details and keeps selection operable", async ({
   page,

@@ -5,6 +5,9 @@ import { ModulePlaceholder } from "@/src/components/layout/ModulePlaceholder";
 import { ActionLink } from "@/src/components/ui/ActionLink";
 import { ROUTES } from "@/src/config/routes";
 
+// Wait for the verified staff session before rendering this page.
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Beneficiaries",
 };
