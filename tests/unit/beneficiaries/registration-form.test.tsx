@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BeneficiaryRegistrationForm } from "../../../src/features/beneficiaries/BeneficiaryRegistrationForm";
 import type { BeneficiaryRegistrationData } from "../../../src/types/beneficiary-registration";
+import { ROUTES } from "../../../src/config/routes";
 
 const invoke = vi.hoisted(() => vi.fn());
 
@@ -135,6 +136,10 @@ describe("beneficiary registration form", () => {
     expect(result).toHaveTextContent("Household registered");
     expect(result).toHaveTextContent(saved.id);
     expect(result).toHaveTextContent(saved.qr_token);
+    expect(screen.getByRole("link", { name: "View beneficiaries" })).toHaveAttribute(
+      "href",
+      ROUTES.beneficiaries,
+    );
     expect(result).not.toHaveTextContent("Possible duplicate matches");
     expect(invoke).toHaveBeenCalledExactlyOnceWith("register-beneficiary", {
       method: "POST",
@@ -180,7 +185,7 @@ describe("beneficiary registration form", () => {
     [401, /Your session has expired/],
     [403, /does not have permission/],
     [500, /server could not confirm registration/],
-  ])("handles HTTP %s and preserves data for correction", async (status, message) => {
+  ])("handles HTTP %s and preserves entered details", async (status, message) => {
     const response = Response.json({ success: false, error: "private API details" }, { status });
     invoke.mockResolvedValueOnce({ data: null, error: new FunctionsHttpError(response), response });
     render(<BeneficiaryRegistrationForm />);
@@ -193,6 +198,12 @@ describe("beneficiary registration form", () => {
     expect(screen.queryByRole("status", { name: "Registration result" })).not.toBeInTheDocument();
     expect(screen.getByText("03 123 456")).toBeVisible();
     expect(invoke).toHaveBeenCalledOnce();
+    if (status === 500) {
+      expect(screen.getByRole("button", { name: "Register household" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+      expect(screen.getByRole("link", { name: "Check beneficiaries" })).toBeVisible();
+      return;
+    }
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("textbox", { name: "Family name" })).toHaveValue("Haddad");
@@ -203,20 +214,43 @@ describe("beneficiary registration form", () => {
     expect(screen.getByRole("checkbox", { name: "Data consent received" })).toBeChecked();
   });
 
-  it("keeps details after a network failure and sends a new request only on a manual retry", async () => {
-    invoke
-      .mockResolvedValueOnce({ data: null, error: new FunctionsFetchError(new Error("network")) })
-      .mockResolvedValueOnce(savedResponse());
+  it("keeps details after a network failure and blocks resubmission until the outcome is checked", async () => {
+    invoke.mockResolvedValueOnce({
+      data: null,
+      error: new FunctionsFetchError(new Error("network")),
+    });
     render(<BeneficiaryRegistrationForm />);
     fireEvent.click(goToConfirmation());
 
     expect(await screen.findByText(/Connection interrupted/)).toBeVisible();
     expect(screen.getByText("03 123 456")).toBeVisible();
     expect(invoke).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Register household" }));
+    const submit = screen.getByRole("button", { name: "Register household" });
+    expect(submit).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Check beneficiaries" })).toHaveAttribute(
+      "href",
+      ROUTES.beneficiaries,
+    );
+    fireEvent.click(submit);
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Household registered")).not.toBeInTheDocument();
+  });
+
+  it("allows a deliberate retry after a definite validation rejection", async () => {
+    const response = Response.json({ success: false, error: "Invalid input" }, { status: 400 });
+    invoke
+      .mockResolvedValueOnce({ data: null, error: new FunctionsHttpError(response), response })
+      .mockResolvedValueOnce(savedResponse());
+    render(<BeneficiaryRegistrationForm />);
+    fireEvent.click(goToConfirmation());
+    expect(await screen.findByText(/registration information was rejected/)).toBeVisible();
+    const submit = screen.getByRole("button", { name: "Register household" });
+    expect(submit).toBeEnabled();
+    expect(screen.queryByRole("link", { name: "Check beneficiaries" })).not.toBeInTheDocument();
+    fireEvent.click(submit);
     expect(await screen.findByText("Household registered")).toBeVisible();
     expect(invoke).toHaveBeenCalledTimes(2);
-    expect(invoke.mock.calls[1]).toEqual(invoke.mock.calls[0]);
   });
 
   it.each([
@@ -245,6 +279,8 @@ describe("beneficiary registration form", () => {
     expect(screen.queryByText("Household registered")).not.toBeInTheDocument();
     expect(screen.queryByText("Private response details")).not.toBeInTheDocument();
     expect(screen.getByText("03 123 456")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Register household" })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Check beneficiaries" })).toBeVisible();
   });
 
   it("shows pending feedback and blocks repeat submissions until the request settles", async () => {
