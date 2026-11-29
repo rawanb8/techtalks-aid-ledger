@@ -1,19 +1,23 @@
 import { expect, test } from "@playwright/test";
+import { corsHeaders } from "@supabase/supabase-js/cors";
 
 import { ROUTES } from "../../src/config/routes";
 
-const staffEmail = process.env.PLAYWRIGHT_STAFF_EMAIL;
-const staffPassword = process.env.PLAYWRIGHT_STAFF_PASSWORD;
+const staff = {
+  role: "coordinator",
+  email: process.env.PLAYWRIGHT_STAFF_EMAIL,
+  password: process.env.PLAYWRIGHT_STAFF_PASSWORD,
+};
 
 test.beforeEach(async ({ page }) => {
-  if (!staffEmail || !staffPassword) {
-    test.skip(true, "Set the Playwright staff account credentials.");
+  if (!staff.email || !staff.password) {
+    test.skip(true, `Set the Playwright staff credentials for a synthetic ${staff.role}.`);
     return;
   }
 
   await page.goto(ROUTES.login);
-  await page.getByLabel("Work email").fill(staffEmail);
-  await page.getByLabel(/^Password\b/).fill(staffPassword);
+  await page.getByLabel("Work email").fill(staff.email);
+  await page.getByLabel(/^Password\b/).fill(staff.password);
   await page.getByRole("button", { name: "Enter workspace" }).click();
   await expect(page).toHaveURL(new RegExp(`${ROUTES.dashboard}$`));
 });
@@ -42,14 +46,19 @@ for (const width of [375, 834, 1280, 1672]) {
       expect(guidanceBounds.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
     }
 
-    const sidebar = page.getByRole("complementary", { name: "AidLedger sidebar" });
+    const sidebar = page.locator("aside").filter({
+      has: page.locator('nav[aria-label="Main navigation"]'),
+    });
     if (width >= 1024) {
       await expect(sidebar).toBeVisible();
+      await expect(sidebar.getByText("NGO Coordinator", { exact: true })).toBeVisible();
       await expect(sidebar.getByRole("link", { name: "Beneficiaries" })).toHaveAttribute(
         "aria-current",
-        "location",
+        "page",
       );
-      await expect(sidebar.getByRole("link", { name: /Duplicate Reviews/ })).toBeDisabled();
+      const duplicateReviews = sidebar.getByRole("link", { name: "Duplicate Reviews" });
+      await expect(duplicateReviews).toBeEnabled();
+      await expect(duplicateReviews).toHaveAttribute("href", ROUTES.duplicates);
       const sidebarBounds = (await sidebar.boundingBox())!;
       const sidebarRight = sidebarBounds.x + sidebarBounds.width;
       expect(bounds.x).toBeGreaterThan(sidebarRight);
@@ -80,10 +89,11 @@ test("mobile navigation opens and closes without leaving the registration page",
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(ROUTES.registerHousehold);
 
-  const menu = page.getByRole("dialog", { name: "AidLedger menu" });
-  const toggle = page.getByRole("button", { name: "Open navigation" });
+  const menu = page.getByRole("dialog", { name: "Navigation menu" });
+  const toggle = page.getByRole("button", { name: "Toggle navigation" });
   await toggle.click();
   await expect(menu).toBeVisible();
+  await expect(menu.getByText("NGO Coordinator", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(toggle).toBeFocused();
@@ -94,25 +104,51 @@ test("mobile navigation opens and closes without leaving the registration page",
   await expect(page).toHaveURL(/\/beneficiaries\/register$/);
 });
 
-test("the demo progresses through review and confirmation without losing details on Back", async ({
+test("registration preserves details on Back and displays the mocked saved result", async ({
   page,
 }) => {
+  await page.route("**/functions/v1/register-beneficiary", async (route) => {
+    const headers = { ...corsHeaders, "Access-Control-Allow-Methods": "POST, OPTIONS" };
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers });
+      return;
+    }
+    expect(route.request().method()).toBe("POST");
+    expect(Boolean(route.request().headers().authorization?.startsWith("Bearer "))).toBe(true);
+    expect(route.request().postDataJSON()).toEqual({ family_name: "Haddad", area: "Tripoli" });
+    await route.fulfill({
+      status: 201,
+      headers,
+      json: {
+        success: true,
+        data: {
+          id: "d3cf6deb-a027-4017-a28c-85e63faf9ff4",
+          family_name: "Haddad",
+          status: "active",
+          qr_token: "11a0de74-fcfd-43bd-99b7-b8a56cb6f7b6",
+          possible_duplicates: [],
+        },
+      },
+    });
+  });
   await page.goto(ROUTES.registerHousehold);
 
   await page.getByRole("textbox", { name: "Family name" }).fill("Haddad");
   await page.getByRole("button", { name: "Tripoli" }).click();
   await page.getByRole("checkbox", { name: "Data consent received" }).check();
   await page.getByRole("button", { name: "Preview duplicate check" }).click();
-  await expect(page.getByText(/Duplicate checking is unavailable/)).toBeVisible();
+  await expect(page.getByText(/Possible duplicates are checked when you register/)).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Family name" })).toHaveValue("Haddad");
   await page.getByRole("button", { name: "Preview duplicate check" }).click();
   await page.getByRole("button", { name: "Continue to confirmation" }).click();
   await expect(page.getByRole("heading", { name: "Confirm & register" })).toBeFocused();
   await expect(page.getByText("Haddad", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Complete demo" }).click();
-  await expect(page.getByRole("status", { name: "Validation result" })).toHaveText(
-    /No record has been saved/,
-  );
+  await page.getByRole("button", { name: "Register household", exact: true }).click();
+  const result = page.getByRole("status", { name: "Registration result" });
+  await expect(result).toContainText("Household registered");
+  await expect(result).toContainText("d3cf6deb-a027-4017-a28c-85e63faf9ff4");
+  await expect(result).toContainText("11a0de74-fcfd-43bd-99b7-b8a56cb6f7b6");
+  await page.getByRole("button", { name: "Register another household" }).click();
   await expect(page.getByRole("textbox", { name: "Family name" })).toHaveValue("");
 });

@@ -1,8 +1,11 @@
 "use client";
 
 import { ArrowRight, CircleCheck, MapPin, Phone, ShieldCheck, UsersRound } from "lucide-react";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
 import { LoadingState } from "../../components/ui/LoadingState";
+import type { BeneficiaryRegistrationData } from "../../types/beneficiary-registration";
+import { registerBeneficiary } from "./registration-api";
 import {
   AREA_LIMIT,
   countAreaCharacters,
@@ -17,14 +20,14 @@ const fieldNames = ["family_name", "area", "phone"] as const;
 const emptyFields: RegistrationFields = { family_name: "", area: "", phone: "" };
 const steps = ["Household details", "Check duplicates", "Confirm & register"] as const;
 const stepDescriptions = [
-  "Enter the household’s basic information.",
-  "Preview the review step before confirming the household details.",
-  "Review the details and complete the frontend demo.",
+  "Enter the household's basic information.",
+  "Review how possible matches are handled before confirming the household details.",
+  "Review the details and register the household.",
 ];
 const nextSteps = [
-  "The full registration workflow checks for similar households.",
-  "A coordinator reviews a possible match.",
-  "You can confirm the details in this demo. Duplicate checks and saving are unavailable here.",
+  "AidLedger checks for similar households at registration.",
+  "A coordinator reviews any possible matches.",
+  "A saved household receives a unique QR token.",
 ];
 const focusClass =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#285b60]";
@@ -35,17 +38,24 @@ const inputIconClass =
   "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#5d6e73]";
 const nextButtonClass = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#e6694d] px-4 text-sm font-semibold text-[#221915] transition-colors hover:bg-[#f2755c] disabled:opacity-70 ${focusClass}`;
 
+type RegistrationState =
+  | { status: "idle" | "pending" }
+  | { status: "error"; message: string }
+  | { status: "saved"; data: BeneficiaryRegistrationData };
+
 export function BeneficiaryRegistrationForm() {
   const [fields, setFields] = useState(emptyFields);
   const [consentReceived, setConsentReceived] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
   const [step, setStep] = useState<0 | 1 | 2>(0);
-  const [status, setStatus] = useState<"idle" | "complete" | "error">("idle");
+  const [registration, setRegistration] = useState<RegistrationState>({ status: "idle" });
+  const submissionLocked = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const receiptRef = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
-  const [, submitAction, pending] = useActionState(previewRegistration, undefined);
-  const validated = !pending && status === "complete";
+  const pending = registration.status === "pending";
+  const receipt = registration.status === "saved" ? registration.data : null;
   const validation = showValidation ? validateRegistration(fields) : undefined;
   const errors = validation?.valid === false ? validation.errors : {};
 
@@ -53,6 +63,10 @@ export function BeneficiaryRegistrationForm() {
     if (previousStep.current !== step) headingRef.current?.focus();
     previousStep.current = step;
   }, [step]);
+
+  useEffect(() => {
+    if (receipt) receiptRef.current?.focus();
+  }, [receipt]);
 
   function setFieldValidity(field: keyof RegistrationFields, value: string, message?: string) {
     const input = formRef.current?.elements.namedItem(field);
@@ -68,11 +82,11 @@ export function BeneficiaryRegistrationForm() {
     const result = validateRegistration(nextFields);
     setFieldValidity(field, value, result.valid ? undefined : result.errors[field]);
     setFields(nextFields);
-    setStatus("idle");
   }
 
-  function previewRegistration(_state: void, formData: FormData) {
-    if (pending) return;
+  function previewRegistration(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
 
     const submittedFields = {
       family_name: String(formData.get("family_name") ?? ""),
@@ -93,28 +107,44 @@ export function BeneficiaryRegistrationForm() {
       setFields(submittedFields);
       setConsentReceived(submittedConsent);
       setShowValidation(true);
-      setStatus("idle");
       formRef.current?.reportValidity();
       return;
     }
 
     setShowValidation(false);
-    const simulateError = new URLSearchParams(window.location.search).get("simulateError") === "1";
-    if (simulateError) {
-      setStatus("error");
-      return;
-    }
-
     setFields(submittedFields);
     setConsentReceived(submittedConsent);
-    setStatus("idle");
     setStep(1);
   }
 
-  function completeDemo() {
+  async function submitRegistration() {
+    if (submissionLocked.current) return;
+
+    const result = validateRegistration(fields);
+    if (!result.valid || !consentReceived) {
+      setRegistration({ status: "idle" });
+      setShowValidation(true);
+      setStep(0);
+      return;
+    }
+
+    submissionLocked.current = true;
+    setRegistration({ status: "pending" });
+    const response = await registerBeneficiary(result.payload);
+    if (response.success) {
+      setRegistration({ status: "saved", data: response.data });
+    } else {
+      submissionLocked.current = false;
+      setRegistration({ status: "error", message: response.error });
+    }
+  }
+
+  function startAnotherRegistration() {
+    submissionLocked.current = false;
     setFields(emptyFields);
     setConsentReceived(false);
-    setStatus("complete");
+    setShowValidation(false);
+    setRegistration({ status: "idle" });
     setStep(0);
   }
 
@@ -166,14 +196,11 @@ export function BeneficiaryRegistrationForm() {
           {step === 0 ? (
             <form
               ref={formRef}
-              action={submitAction}
-              onInvalid={() => {
-                setShowValidation(true);
-                setStatus("idle");
-              }}
-              onReset={(event) => event.preventDefault()}
+              method="post"
+              onSubmit={previewRegistration}
+              onInvalid={() => setShowValidation(true)}
             >
-              <fieldset disabled={pending} className="min-w-0 space-y-4 px-5 pt-4 pb-5 sm:px-6">
+              <fieldset className="min-w-0 space-y-4 px-5 pt-4 pb-5 sm:px-6">
                 <legend className="sr-only">Household details</legend>
                 <div className="space-y-2 pb-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -285,10 +312,7 @@ export function BeneficiaryRegistrationForm() {
                     name="consentReceived"
                     required
                     checked={consentReceived}
-                    onChange={(event) => {
-                      setConsentReceived(event.target.checked);
-                      setStatus("idle");
-                    }}
+                    onChange={(event) => setConsentReceived(event.target.checked)}
                     aria-labelledby="consent-label"
                     aria-invalid={showValidation && !consentReceived ? true : undefined}
                     aria-describedby="consent-description"
@@ -312,51 +336,66 @@ export function BeneficiaryRegistrationForm() {
                 </label>
               </fieldset>
 
-              <div role="status" aria-label="Validation result">
-                {validated && (
-                  <div className="mx-5 mb-4 flex items-start gap-3 rounded-xl border border-[#b8d9bf] bg-[#f0f8f1] p-4 motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:starting:translate-y-1 motion-safe:starting:opacity-0 sm:mx-[30px]">
-                    <CircleCheck
-                      aria-hidden="true"
-                      className="mt-0.5 size-5 shrink-0 text-[#24804b]"
-                    />
-                    <div>
-                      <p className="font-semibold text-[#205c36]">Household details validated!</p>
-                      <p className="mt-1 text-sm text-[#3d5c46]">
-                        All required information passed validation. No record has been saved.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-
               <div className="flex justify-end px-5 pb-5 sm:px-6">
-                <button
-                  type="submit"
-                  disabled={pending}
-                  className={
-                    validated
-                      ? `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#24804b] px-4 text-sm font-semibold text-white ${focusClass}`
-                      : nextButtonClass
-                  }
-                >
-                  {validated && <CircleCheck aria-hidden="true" className="size-5 shrink-0" />}
-                  {validated
-                    ? "Details validated"
-                    : pending
-                      ? "Validating…"
-                      : "Preview duplicate check"}
-                  {!validated && !pending && (
-                    <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-                  )}
+                <button type="submit" className={nextButtonClass}>
+                  Preview duplicate check
+                  <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
                 </button>
               </div>
             </form>
+          ) : receipt ? (
+            <div className="px-5 pt-4 pb-5 sm:px-6">
+              <div
+                role="status"
+                aria-label="Registration result"
+                className="rounded-xl border border-[#b8d9bf] bg-[#f0f8f1] p-4 text-sm text-[#205c36]"
+              >
+                <h3
+                  ref={receiptRef}
+                  tabIndex={-1}
+                  className="flex items-center gap-2 font-semibold"
+                >
+                  <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-[#24804b]" />
+                  Household registered
+                </h3>
+                <p className="mt-1">{receipt.family_name} was saved successfully.</p>
+                <dl className="mt-3 grid gap-2">
+                  <div>
+                    <dt className="font-semibold">Household ID</dt>
+                    <dd>
+                      <code className="break-all">{receipt.id}</code>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">QR token</dt>
+                    <dd>
+                      <code className="break-all">{receipt.qr_token}</code>
+                    </dd>
+                  </div>
+                </dl>
+                {receipt.possible_duplicates.length > 0 && (
+                  <p className="mt-3 rounded-lg border border-[#e9d1a4] bg-[#faf2df] p-3 text-[#6e4b23]">
+                    Possible duplicate matches ({receipt.possible_duplicates.length}). Pending
+                    coordinator review.
+                  </p>
+                )}
+              </div>
+              <div className="mt-4 flex justify-end">
+                <button
+                  type="button"
+                  onClick={startAnotherRegistration}
+                  className={nextButtonClass}
+                >
+                  Register another household
+                </button>
+              </div>
+            </div>
           ) : (
             <div className="px-5 pt-4 pb-5 sm:px-6">
               {step === 1 ? (
                 <p className="rounded-xl border border-[#e3e9e0] bg-[#f3f5ee] p-4 text-sm text-[#285b60]">
-                  Duplicate checking is unavailable in this demo. You can continue to review the
-                  household details.
+                  Possible duplicates are checked when you register. Any matches will be flagged for
+                  coordinator review.
                 </p>
               ) : (
                 <dl className="grid gap-3 rounded-xl border border-[#e9e0d7] bg-[#faf5eb] p-4 text-sm">
@@ -381,18 +420,27 @@ export function BeneficiaryRegistrationForm() {
               <div className="mt-4 flex flex-wrap justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => setStep(step === 2 ? 1 : 0)}
-                  className={`min-h-11 rounded-lg border border-[#dedbd4] px-4 text-sm font-semibold text-[#285b60] hover:bg-[#faf5eb] ${focusClass}`}
+                  disabled={pending}
+                  onClick={() => {
+                    setRegistration({ status: "idle" });
+                    setStep(step === 2 ? 1 : 0);
+                  }}
+                  className={`min-h-11 rounded-lg border border-[#dedbd4] px-4 text-sm font-semibold text-[#285b60] hover:bg-[#faf5eb] disabled:opacity-70 ${focusClass}`}
                 >
                   Back
                 </button>
                 <button
                   type="button"
-                  onClick={step === 1 ? () => setStep(2) : completeDemo}
+                  disabled={pending}
+                  onClick={step === 1 ? () => setStep(2) : submitRegistration}
                   className={nextButtonClass}
                 >
-                  {step === 1 ? "Continue to confirmation" : "Complete demo"}
-                  <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+                  {step === 1
+                    ? "Continue to confirmation"
+                    : pending
+                      ? "Registering…"
+                      : "Register household"}
+                  {!pending && <ArrowRight aria-hidden="true" className="size-4 shrink-0" />}
                 </button>
               </div>
             </div>
@@ -400,9 +448,9 @@ export function BeneficiaryRegistrationForm() {
 
           {pending && <LoadingState />}
           <div role="alert">
-            {!pending && status === "error" && (
+            {registration.status === "error" && (
               <p className="bg-[#fff0e9] px-5 py-4 text-sm text-[#9b3425]">
-                Simulated error. Your entries are still in this form.
+                {registration.message} Your entries are still in this form.
               </p>
             )}
           </div>
