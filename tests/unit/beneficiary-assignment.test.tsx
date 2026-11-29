@@ -130,3 +130,14 @@ describe("beneficiary assignments through dedicated routes", () => {
     counts(25, 0, 25);
   });
 });
+
+it("retains a long household name through selection, confirmation and the round overview", () => {
+  const longName = `Household${"x".repeat(140)}`;
+  renderDistributionApp({ beneficiaries: [{ ...pool[0], family_name: longName }] });
+  openDetails();
+  openPicker();
+  fireEvent.click(screen.getByRole("checkbox", { name: longName }));
+  confirm();
+  counts(41, 26, 15);
+  expect(screen.getByText(`${longName} · ${pool[0].area}`)).toBeInTheDocument();
+});

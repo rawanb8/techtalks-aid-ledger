@@ -175,6 +175,11 @@ export function HouseholdPicker({
             new selections. Unavailable households are excluded.
           </p>
         </div>
+        {matches.length > 0 && eligibleMatches.length === 0 && (
+          <p role="status" className="border-b border-line px-4 py-3 text-sm text-ink-muted">
+            No eligible households in these results.
+          </p>
+        )}
         {matches.length === 0 ? (
           <EmptyState
             icon="rounds"

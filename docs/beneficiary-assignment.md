@@ -154,3 +154,6 @@ all 208 unit tests in 19 files passed, and all five dedicated Chrome tests passe
 The rendered list, household workspace and review were inspected at all three
 viewport sizes. Unit verification used two workers to fit local resources.
 `next dev` also regenerated its configured agent-feedback guidance in AGENTS.md.
+
+For the AID-110 state audit, recovery behavior and updated verification results, see
+[Distribution UI states](distribution-ui-states.md).
