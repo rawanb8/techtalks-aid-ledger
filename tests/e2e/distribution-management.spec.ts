@@ -6,7 +6,7 @@ test.skip(
   "Run with playwright.distributions.config.ts and the local auth fixture.",
 );
 
-async function openModule(page: Page, name: string) {
+async function openModule(page: Page, name: "Dashboard" | "Distributions" | "Duplicate Reviews") {
   if (await page.getByRole("button", { name: "Toggle navigation" }).isVisible()) {
     const viewport = page.viewportSize();
     if (viewport && viewport.width < 1024)
@@ -17,9 +17,12 @@ async function openModule(page: Page, name: string) {
     ? page.getByRole("dialog").getByRole("navigation", { name: "Main navigation" })
     : navs;
   await nav.getByRole("link", { name, exact: true }).click();
-  await expect(page).toHaveURL(
-    new RegExp(name === "Distributions" ? "/distributions$" : "/dashboard$"),
-  );
+  const href = {
+    Dashboard: ROUTES.dashboard,
+    Distributions: ROUTES.distributions,
+    "Duplicate Reviews": ROUTES.duplicates,
+  }[name];
+  await expect(page).toHaveURL(new RegExp(`${href}$`));
 }
 async function roundDetails(page: Page, name: string) {
   await page.getByRole("textbox", { name: "Round name", exact: true }).fill(name);
@@ -231,6 +234,8 @@ test("sidebar regression, browser history, drafts, assignment and pickup history
   await count(page, "Pending pickups", 15);
   await page.getByRole("link", { name: "Assign beneficiaries" }).click();
   await openModule(page, "Dashboard");
+  await openModule(page, "Duplicate Reviews");
+  await expect(page.getByRole("heading", { name: "Duplicate Reviews", exact: true })).toBeVisible();
   await openModule(page, "Distributions");
   await expect(page).toHaveURL(/\/distributions$/);
   await expect(
@@ -250,6 +255,7 @@ test("sidebar regression, browser history, drafts, assignment and pickup history
   await page.getByRole("checkbox", { name: /Select all eligible on this page/ }).check();
   await page.getByRole("link", { name: "Back to distributions" }).click();
   await openModule(page, "Dashboard");
+  await openModule(page, "Duplicate Reviews");
   await openModule(page, "Distributions");
   await page.getByRole("link", { name: "Continue draft" }).click();
   await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toHaveValue(
