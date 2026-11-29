@@ -16,6 +16,29 @@ const initial = (): DistributionSession => ({
 });
 const candidates = MOCK_BENEFICIARIES.slice(0, 5);
 describe("distribution session transactions", () => {
+  it("revalidates creation selections against current eligibility without losing the valid round", () => {
+    const state = initial();
+    state.draft = {
+      fields: { name: "Revalidated plan", distribution_date: "2026-12-10" },
+      selectedIds: candidates.slice(0, 3).map((record) => record.id),
+    };
+    const currentCandidates = candidates.map((record, index) =>
+      index === 0 ? { ...record, status: "inactive" as const } : record,
+    );
+    const created = distributionReducer(state, {
+      type: "create",
+      id: "revalidated-round",
+      candidates: currentCandidates,
+    });
+    expect(created.rounds[0]).toMatchObject({ id: "revalidated-round", completed: 0 });
+    expect(created.assignments.byRound["revalidated-round"]).toEqual([
+      candidates[1].id,
+      candidates[2].id, // Active with pending duplicate review remains eligible.
+    ]);
+    expect(state.draft.selectedIds).toHaveLength(3);
+    expect(created.draft).toEqual(emptyDraft());
+  });
+
   it("commits valid round information and eligible unique assignments together, then rejects a repeated submit", () => {
     const state = initial();
     state.draft = {

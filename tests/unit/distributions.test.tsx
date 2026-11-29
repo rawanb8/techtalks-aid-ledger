@@ -29,6 +29,63 @@ function finish() {
 }
 
 describe("routed distribution management", () => {
+  it("resets list pagination when searching, filtering or sorting and reveals a newly created round", () => {
+    renderDistributionApp({
+      rounds: Array.from({ length: 31 }, (_, i) => ({
+        ...MOCK_DISTRIBUTIONS[0],
+        id: `round-${i}`,
+        name: `Round ${String(i).padStart(2, "0")}`,
+        status: i < 16 ? "planned" : "completed",
+      })),
+      beneficiaries: pool,
+    });
+    click("Next");
+    fireEvent.change(screen.getByLabelText("Search rounds"), { target: { value: "Round 00" } });
+    expect(screen.getByRole("link", { name: "Round 00" })).toBeVisible();
+    expect(screen.getByText(/Showing 1–1 of 1 rounds/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Search rounds"), { target: { value: "" } });
+    click("Next");
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "planned" } });
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    click("Next");
+    fireEvent.change(screen.getByLabelText("Sort rounds"), { target: { value: "name" } });
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getAllByRole("row")[1]).toHaveTextContent("Round 00");
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "completed" } });
+    start();
+    details("Visible new plan");
+    finish();
+    expect(screen.getByLabelText("Status")).toHaveValue("all");
+    expect(screen.getByRole("link", { name: "Visible new plan" })).toBeVisible();
+  });
+
+  it("discards an unfinished draft from the list while retaining confirmed assignments and pickups", () => {
+    renderDistributionApp({ beneficiaries: pool });
+    click("Emergency Family Assistance", "link");
+    click("Assign beneficiaries", "link");
+    fireEvent.click(screen.getByLabelText("Lantern household"));
+    click("Review assignments");
+    click("Confirm assignments");
+    click("Back to distributions", "link");
+    start();
+    details("Discard this plan");
+    fireEvent.click(screen.getByLabelText("Comet household"));
+    click("Back to distributions", "link");
+    click("Discard draft");
+    expect(screen.queryByRole("link", { name: "Continue draft" })).not.toBeInTheDocument();
+    stat("Total rounds", 4);
+    click("Emergency Family Assistance", "link");
+    stat("Assigned households", 41);
+    stat("Completed pickups", 26);
+    stat("Pending pickups", 15);
+    click("Back to distributions", "link");
+    start();
+    expect(screen.getByLabelText(/^Round name/)).toHaveValue("");
+    expect(screen.getByLabelText(/^Distribution date/)).toHaveValue("");
+    details("Fresh plan after discard");
+    expect(screen.getByLabelText("Comet household")).not.toBeChecked();
+  });
+
   it("shows a compact table, status counts including cancelled, search and date/name sorting", () => {
     renderDistributionApp();
     for (const [label, count] of [
