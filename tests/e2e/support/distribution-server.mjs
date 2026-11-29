@@ -1,4 +1,4 @@
-﻿// A loopback-only Auth/PostgREST fixture for the distribution UI tests.
+// A loopback-only Auth/PostgREST fixture for the distribution UI tests.
 // It replaces the upstream service, not the application's auth or permission checks.
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
@@ -23,6 +23,11 @@ const session = {
   refresh_token: "local-test-refresh",
   user,
 };
+// Test-only control: allow proxy authentication, then hold page authentication
+// so the real Next.js loading shell can stream before the page completes.
+let authRequests = 0;
+let releaseAuth;
+let authGate;
 const fixture = createServer(async (request, response) => {
   response.setHeader("Access-Control-Allow-Origin", "http://localhost:3100");
   response.setHeader(
@@ -37,6 +42,21 @@ const fixture = createServer(async (request, response) => {
     return;
   }
   const path = new URL(request.url, "http://127.0.0.1").pathname;
+  if (path === "/__test__/pause-page-auth" && request.method === "POST") {
+    authRequests = 0;
+    authGate = new Promise((resolve) => {
+      releaseAuth = resolve;
+    });
+    response.end("{}");
+    return;
+  }
+  if (path === "/__test__/resume-page-auth" && request.method === "POST") {
+    releaseAuth?.();
+    authGate = undefined;
+    response.end("{}");
+    return;
+  }
+  if (path === "/auth/v1/user" && authGate && ++authRequests === 2) await authGate;
   if (path === "/auth/v1/token") response.end(JSON.stringify(session));
   else if (path === "/auth/v1/user" && request.headers.authorization === `Bearer ${token}`)
     response.end(JSON.stringify(user));

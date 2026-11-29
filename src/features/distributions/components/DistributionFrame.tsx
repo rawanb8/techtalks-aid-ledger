@@ -46,10 +46,13 @@ export function DistributionFrame({
       </div>
       {feedback && state.notice && (
         <div className="mb-4 flex items-center justify-between gap-3 border-l-2 border-success-strong bg-success-soft px-4 py-2 text-sm text-success-strong">
-          <p role="status">{state.notice}</p>
+          <p role="status" className="min-w-0 flex-1 break-words">
+            {state.notice}
+          </p>
           <Button
             size="sm"
             variant="ghost"
+            className="shrink-0"
             aria-label="Dismiss notification"
             onClick={() => dispatch({ type: "dismiss" })}
           >

@@ -60,7 +60,7 @@ export function DistributionDetails({
           <ul className="divide-y divide-line">
             {locallyAdded.slice(0, 5).map((record) => (
               <li key={record.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
-                <span className="break-words font-medium">
+                <span className="min-w-0 max-w-full break-words font-medium">
                   {record.family_name} · {record.area}
                 </span>
                 <span className="text-ink-muted">Pending pickup</span>

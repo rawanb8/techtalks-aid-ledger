@@ -161,6 +161,9 @@ describe("assignment workspace at scale", () => {
     fireEvent.click(screen.getByLabelText("Household 002"));
     review();
     fireEvent.click(screen.getByRole("button", { name: "Remove Household 002 (test-hh-002)" }));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No households selected. Return to selection to choose households.",
+    );
     expect(screen.getByRole("button", { name: "Confirm assignments" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Back to selection" }));
     expect(screen.getByRole("searchbox", { name: /Search households/ })).toHaveFocus();
@@ -195,5 +198,26 @@ describe("assignment workspace at scale", () => {
       );
     }
     expect(screen.getByRole("heading", { name: "Emergency Family Assistance" })).toHaveFocus();
+  });
+});
+
+describe("unavailable household states", () => {
+  it("explains why no matching households can be selected without hiding their eligibility reasons", () => {
+    render(
+      <BeneficiaryAssignment {...props} beneficiaries={[records[0], records[3], records[4]]} />,
+    );
+    expect(screen.getByText("No eligible households in these results.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(screen.getByLabelText("Household 000")).toBeDisabled();
+    expect(screen.getByLabelText("Household 003")).toHaveAccessibleDescription(/Inactive/);
+    expect(screen.getByLabelText("Household 004")).toHaveAccessibleDescription(
+      /Confirmed duplicate/,
+    );
+    expect(
+      screen.getByRole("button", { name: /Select all eligible matching results/ }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Review assignments" })).toBeDisabled();
   });
 });
