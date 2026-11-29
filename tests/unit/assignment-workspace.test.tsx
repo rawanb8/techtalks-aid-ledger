@@ -38,6 +38,28 @@ function review() {
 }
 
 describe("assignment workspace at scale", () => {
+  it("rechecks assignments added during review and confirms only the remaining new households once", () => {
+    const onConfirm = vi.fn();
+    const view = render(<BeneficiaryAssignment {...props} onConfirm={onConfirm} />);
+    fireEvent.click(screen.getByLabelText("Household 002"));
+    fireEvent.click(screen.getByLabelText("Household 005"));
+    review();
+    view.rerender(
+      <BeneficiaryAssignment
+        {...props}
+        assignedIds={[...props.assignedIds, records[2].id]}
+        onConfirm={onConfirm}
+      />,
+    );
+    const roster = screen.getByRole("region", { name: "Selected household list" });
+    expect(within(roster).queryByText("Household 002")).not.toBeInTheDocument();
+    expect(within(roster).getByText("Household 005")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm assignments" }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith([records[5].id]);
+    expect(screen.getByRole("button", { name: "Review assignments" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Confirm assignments" })).not.toBeInTheDocument();
+  });
+
   it("renders bounded pages, resets on search and sort, handles empty results, and offers size options", () => {
     render(<BeneficiaryAssignment {...props} />);
     expect(within(results()).getAllByRole("listitem")).toHaveLength(25);

@@ -3,7 +3,8 @@
 This frontend implements PRD R3 using the supplied PRD and TDD (reviewed locally on
 28 November 2026), the distribution/assignment migrations, and AidLedger's Sand &
 Teal design system. Document template instructions and release prerequisites are
-reference material; the current user request authorizes this frontend redesign.
+reference material. The redesign belongs to the earlier frontend work; AID-111
+adds tests and integration documentation only.
 No authentication, migrations, RLS, pickup operations or dependencies were changed.
 
 ## Audit and decisions
@@ -105,6 +106,10 @@ Seed rounds include membership IDs consistent with their initial assigned totals
 
 ## Limitations and backend handoff
 
+See the [AID-111 backend integration contract](distribution-backend-contract.md) for
+schema fields, TDD API references, the current write-permission conflict, proposed
+bulk/atomic operations, scalable selection and the state migration plan.
+
 Session memory survives in-app navigation, including eviction of individual pages.
 A full refresh, new tab or sign-out resets it. These are session drafts, not durable
 autosave or crash recovery. There is no localStorage, sessionStorage, IndexedDB,
@@ -130,6 +135,10 @@ No backend integration, pickup verification, assignment removal, item management
 or distribution-status editing is implemented by this frontend redesign.
 
 ## Verification
+
+For the current AID-111 gap audit and final command results, see
+[Distribution coverage and verification](distribution-verification.md). The results
+below are the historical pre-AID-110 baseline.
 
 Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`.
 Unit tests cover the continuous workflow, blank subsequent plans, editable prior
