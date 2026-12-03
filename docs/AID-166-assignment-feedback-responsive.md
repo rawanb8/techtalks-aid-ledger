@@ -23,3 +23,12 @@ still need Aya's AID-134/AID-135 contract.
 See [AID-167](AID-167-distribution-usability-testing.md) for actual checks and
 viewport evidence. Assessment: implemented for assignment review, pending protected
 mutation and split creation workflow integration. Recommended Jira status: In Progress.
+
+Representative captures: [360px list](evidence/AID-166/distributions-360-list.png),
+[390px creation review](evidence/AID-166/distributions-390-review.png),
+[768px picker](evidence/AID-166/distributions-768-households.png),
+[1024px list and local creation notice](evidence/AID-166/distributions-1024-long-round-list.png),
+[1440px list](evidence/AID-166/distributions-1440-list.png) and
+[1440px creation review](evidence/AID-166/distributions-1440-review.png).
+The captures show the demo workspace with synthetic records. Protected
+submission outcomes were exercised in component tests.
