@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline' file:; connect-src 'none'; script-src 'none'" />
+    <meta http-equiv="Permissions-Policy" content="camera=(), microphone=()" />
+    <title>AidLedger | QR pickup wireframes</title>
+    <link rel="stylesheet" href="../../../src/styles/tokens.css" />
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--canvas, #faf5eb);
+        color: var(--ink, #17373a);
+        font: 1rem/1.55 "Plus Jakarta Sans", system-ui, sans-serif;
+      }
+      header, main { max-width: 76rem; margin: auto; padding: 1.2rem; }
+      header { padding-top: 1.75rem; }
+      h1, h2, h3, p, dl, dd { margin: 0; }
+      h1, h2, h3 { font-family: Fraunces, Georgia, serif; line-height: 1.12; }
+      h1 { margin: .6rem 0 .65rem; font-size: clamp(2.25rem, 6vw, 4rem); }
+      h2 { font-size: clamp(1.65rem, 4vw, 2.1rem); }
+      h3 { margin-bottom: .6rem; font-size: 1.25rem; }
+      .intro { max-width: 42rem; color: var(--ink-muted, #4d6264); }
+      .tag {
+        display: inline-block;
+        border-radius: 999px;
+        background: var(--primary-soft, #e5f1ee);
+        color: var(--primary-strong, #1f484c);
+        font-size: .8rem;
+        font-weight: 700;
+        padding: .25rem .65rem;
+      }
+      .screens { display: grid; align-items: start; gap: 1.15rem; }
+      .card {
+        min-width: 0;
+        border-radius: 1.3rem;
+        background: var(--surface-raised, white);
+        border: 1px solid var(--line, #eadfd5);
+        padding: clamp(1rem, 3vw, 1.65rem);
+      }
+      .card h2 { margin-bottom: 1rem; }
+      .field { display: block; margin: .35rem 0 1rem; }
+      .preview-context { margin: .35rem 0 1rem; }
+      label, dt, .preview-context { font-size: .875rem; color: var(--ink-muted, #4d6264); font-weight: 650; }
+      button, select {
+        min-height: 44px;
+        max-width: 100%;
+        border: 1px solid var(--line-strong, #dccbb4);
+        border-radius: .75rem;
+        background: var(--surface, #fcf7f1);
+        color: inherit;
+        font: inherit;
+        font-weight: 650;
+        padding: .55rem .85rem;
+      }
+      select { width: 100%; }
+      button, select { opacity: 1; }
+      .primary {
+        background: var(--primary, #285b60);
+        color: var(--on-primary, #fdfbf6);
+        border-color: transparent;
+      }
+      .viewport {
+        display: grid;
+        place-items: center;
+        min-height: 13rem;
+        padding: 1rem;
+        border-radius: .9rem;
+        background: var(--inverse-hover, #357277);
+        color: var(--on-inverse, #faf5eb);
+      }
+      .guide {
+        width: min(42vw, 9.5rem);
+        aspect-ratio: 1;
+        border: 2px dashed currentColor;
+        border-radius: 1rem;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        font-size: .875rem;
+        font-weight: 700;
+      }
+      .caption { margin-top: .6rem; font-size: .875rem; color: var(--ink-muted, #4d6264); }
+      .actions { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: .6rem; }
+      .eligibility {
+        background: var(--success-soft, #edf7f1);
+        color: var(--success-strong, #1e5540);
+        padding: .75rem;
+        border-radius: .75rem;
+        font-weight: 650;
+      }
+      dl { display: grid; gap: .7rem; margin: .95rem 0; }
+      dd { overflow-wrap: anywhere; }
+      .annotation {
+        margin-top: 1.05rem;
+        padding: .25rem 0 .25rem .75rem;
+        border-left: 3px solid var(--accent, #f2755c);
+        color: var(--ink-muted, #4d6264);
+        font-size: .875rem;
+      }
+      .recovery { margin-top: 1.15rem; }
+      @media (min-width: 50rem) {
+        header, main { padding-inline: 2rem; }
+        .screens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="tag">AidLedger · Design only</span>
+      <h1>QR pickup verification</h1>
+      <p class="intro">Wireframes for selecting an active round and reviewing an eligible assignment before confirming a pickup.</p>
+    </header>
+    <main>
+      <div class="screens">
+        <section class="card" aria-labelledby="scanner-title">
+          <h2 id="scanner-title">Scan a household code</h2>
+          <label for="round">Active distribution round</label>
+          <select class="field" id="round" disabled>
+            <option>Winter essentials · 10 Dec 2026</option>
+          </select>
+          <div class="viewport" aria-label="Illustrated camera area">
+            <div class="guide">Scan area</div>
+          </div>
+          <p class="caption">Hold the code inside the frame until it is read.</p>
+          <div class="actions"><button type="button" disabled>Stop camera</button></div>
+          <p class="annotation">The selected round stays visible while the camera is open. After a scan, pause detection while the assignment is checked.</p>
+        </section>
+        <section class="card" aria-labelledby="preview-title">
+          <h2 id="preview-title">Review assignment</h2>
+          <p class="preview-context">Winter essentials · 10 Dec 2026</p>
+          <p class="eligibility">Eligible for pickup</p>
+          <dl>
+            <div><dt>Household</dt><dd>Cedar Example household</dd></div>
+            <div><dt>Area</dt><dd>North district</dd></div>
+            <div><dt>Assignment</dt><dd>Assigned to this round</dd></div>
+          </dl>
+          <div class="actions">
+            <button type="button" class="primary" disabled>Confirm pickup</button>
+            <button type="button" disabled>Scan again</button>
+          </div>
+          <p class="annotation">Confirm sends a separate protected request in the proposed workflow. Show a receipt only after the server confirms the pickup.</p>
+        </section>
+      </div>
+      <aside class="card recovery" aria-labelledby="connection-title">
+        <h3 id="connection-title">If confirmation is interrupted</h3>
+        <p>Show “Pickup status could not be confirmed.” Once online, check the recorded outcome before trying again.</p>
+      </aside>
+    </main>
+  </body>
+</html>
