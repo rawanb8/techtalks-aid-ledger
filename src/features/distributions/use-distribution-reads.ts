@@ -7,9 +7,9 @@ import {
   safeReadError,
   type AssignmentPageQuery,
   type DistributionListQuery,
-  type DistributionPage,
   type DistributionReadAdapter,
 } from "./distribution-read";
+import type { DistributionRound } from "./types";
 
 type ReadState<T> =
   | { status: "loading" | "not-found" }
@@ -93,7 +93,7 @@ function useDistributionRead<T>(
   return { ...state, retry: refresh, refresh };
 }
 
-function pageState<T>(data: DistributionPage<T>): ReadState<DistributionPage<T>> {
+function pageState<T extends { total: number }>(data: T): ReadState<T> {
   return { status: data.total === 0 ? "empty" : "success", data };
 }
 
@@ -120,7 +120,7 @@ export function useDistributionDetails(
     },
     [adapter, roundId],
   );
-  return useDistributionRead(adapter, load);
+  return useDistributionRead<DistributionRound>(adapter, load);
 }
 
 export function useRoundBeneficiaries(

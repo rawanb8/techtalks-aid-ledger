@@ -38,6 +38,13 @@ export interface RoundBeneficiaryAssignment {
   pickup: { id: string; picked_up_at: string } | null;
 }
 
+export interface RoundAssignmentPage extends DistributionPage<RoundBeneficiaryAssignment> {
+  /** Set only when the authenticated caller can see every pickup for this round. */
+  pickupVisibility?: "complete";
+  /** Authorized whole-round totals, independent of the returned page. */
+  pickupTotals?: { completed: number; pending: number };
+}
+
 export interface DistributionReadAdapter {
   /** Emits initial auth state and each change of authorization scope. */
   subscribeToSession(onChange: (authenticated: boolean) => void): () => void;
@@ -50,7 +57,7 @@ export interface DistributionReadAdapter {
     roundId: string,
     query: AssignmentPageQuery,
     signal?: AbortSignal,
-  ): Promise<DistributionPage<RoundBeneficiaryAssignment>>;
+  ): Promise<RoundAssignmentPage>;
 }
 
 type ReadErrorCode = "invalid-round-id" | "unauthenticated" | "forbidden" | "request-failed";
