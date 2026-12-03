@@ -81,7 +81,7 @@ function CreationWorkspace({ step: requestedStep }: { step: CreationStep }) {
               ? draft.fields.name
               : undefined
         }
-        className="mb-5 [&>div]:min-w-0 [&_h1]:text-3xl [&_h1]:break-words [&_p]:break-words"
+        className="mb-5 [&>div]:min-w-0 [&_h1]:text-3xl [&_h1]:[overflow-wrap:anywhere] [&_p]:[overflow-wrap:anywhere]"
       />
       <nav aria-label="Distribution planning steps" className="mb-6 border-b border-line">
         <ol className="grid grid-cols-3 gap-2 sm:max-w-xl sm:gap-6">
@@ -150,7 +150,7 @@ function CreationWorkspace({ step: requestedStep }: { step: CreationStep }) {
             <dl className="grid min-w-0 gap-4 sm:grid-cols-3">
               <div className="min-w-0">
                 <dt className="text-xs text-ink-muted">Round name</dt>
-                <dd className="mt-1 break-words text-sm font-semibold">
+                <dd className="mt-1 [overflow-wrap:anywhere] text-sm font-semibold">
                   {valid.valid ? valid.payload.name : draft.fields.name}
                 </dd>
               </div>
