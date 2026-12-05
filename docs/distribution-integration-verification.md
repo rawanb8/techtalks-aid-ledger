@@ -1,7 +1,8 @@
 # Sprint 3 distribution integration verification
 
-This report records frontend work for AID-119 and AID-121 on
-`feature/AID-119-distribution-integration`.
+This report records frontend work for AID-119 and AID-121 merged in
+[PR #23](https://github.com/rawanb8/techtalks-aid-ledger/pull/23) and verified on
+`feature/sprint3-finalization`.
 
 ## Implementation
 
@@ -18,8 +19,11 @@ This report records frontend work for AID-119 and AID-121 on
   boundary. It requires explicit candidate eligibility and complete membership
   inputs. Confirmed submissions can refresh reads. Production assignment
   actions remain gated.
-- **AID-136** covers refreshed reads after confirmed writes and navigation to
-  the stored round UUID from the creation receipt.The receipt links to the authorized stored-round detail route. Production write integration remains incomplete pending backend dependencies.
+- **AID-136** covers loading, retries, draft recovery, and navigation from the
+  creation receipt to the authorized stored-round detail route. The loopback
+  fixture now exposes created rounds through subsequent reads, including after a
+  replay. The browser test follows the receipt UUID, verifies zero counts, and
+  finds exactly one matching round on the list.
 
 Authorization remains coordinator-guarded. Assignment is limited to planned
 and active rounds. Submission locking, structured rejected-household reasons,
@@ -27,7 +31,31 @@ and protection against resubmitting uncertain writes are retained. Paginated
 membership history is not treated as a complete membership set, and preview
 mock data is not used by authoritative selection.
 
-## Verification
+## Final verification
+
+Tested implementation commit: `8b311d0ec25ae009bda92b2e02883384d213978b`.
+
+| Check                                                             | Result                                     |
+| ----------------------------------------------------------------- | ------------------------------------------ |
+| `npm test`                                                        | 444 passed across 32 files, 0 failed       |
+| `npx tsc --noEmit`                                                | Passed                                     |
+| `npm run lint`                                                    | Passed with 0 errors and 0 warnings        |
+| `npm run build`                                                   | Passed, 15/15 static pages generated       |
+| `npx playwright test --config=playwright.distributions.config.ts` | 16 passed, 0 failed                        |
+| `npx playwright test --config=playwright.registration.config.ts`  | 30 passed, 4 existing role skips, 0 failed |
+| Changed-file Prettier and Git diff checks                         | Passed                                     |
+
+The registration role skips are coordinator-only duplicate-review cases in the
+volunteer project. Both Playwright runners exited successfully after manual
+cleanup of their loopback fixture processes at the end of test execution.
+
+The assignment confirmation regression now checks the accessible empty state,
+cleared selection, confirmation of both households, and a single mutation across
+repeated clicks. The previously timed-out pagination test passed in isolation.
+Search, filter, sort, and post-create visibility now run independently under the
+existing timeout.
+
+## Earlier verification
 
 The pre-lint-cleanup regression run passed **441/441 unit tests across 32
 files**, **16/16 distribution browser tests using local fixtures**, TypeScript
@@ -41,9 +69,12 @@ focused follow-up checks, separate from the earlier full regression evidence.
 
 ## Backend dependencies and live status
 
-Production write integration is not complete. It depends on deployed and
-verified **API-05** and **API-08**, plus an authoritative eligibility and
-complete-membership projection. No live backend verification is claimed here.
+Live distribution write integration requires deployed and verified **API-05**
+and **API-08**, plus authoritative eligibility and complete round membership.
+Assignment remains gated. This finalization used loopback Auth, PostgREST, and
+Edge Function fixtures and performed no live Supabase requests. The
+[registration live verification record](registration-live-verification.md)
+covers the earlier AidLedger-Dev deployment and database readback.
 
 ## Commits
 
