@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useRef, useState } from "react";
@@ -20,17 +19,15 @@ export type AssignmentErrorCode =
 
 export type RejectedHousehold = {
   beneficiaryId: string;
-  reason:
-    | "not_found"
-    | "household_inactive"
-    | "household_duplicate"
-    | "pickup_exists";
+  reason: "not_found" | "household_inactive" | "household_duplicate" | "pickup_exists";
 };
 
 export type AssignmentOutcome =
   | {
       status: "confirmed";
       acceptedIds: readonly string[];
+      addedCount?: number;
+      alreadyAssignedCount?: number;
     }
   | {
       status: "rejected";
@@ -41,9 +38,7 @@ export type AssignmentOutcome =
       status: "unknown";
     };
 
-export type SubmitAssignments = (
-  ids: readonly string[],
-) => Promise<AssignmentOutcome>;
+export type SubmitAssignments = (ids: readonly string[]) => Promise<AssignmentOutcome>;
 
 export type AssignmentFeedback =
   | { status: "idle" | "submitting" | "uncertain" }
@@ -56,6 +51,8 @@ export type AssignmentFeedback =
   | {
       status: "result";
       accepted: number;
+      addedCount?: number;
+      alreadyAssignedCount?: number;
     };
 
 export function useAssignmentSubmission(
@@ -68,9 +65,7 @@ export function useAssignmentSubmission(
     status: "idle",
   });
 
-  const [confirmedIds, setConfirmedIds] = useState<ReadonlySet<string>>(
-    new Set(),
-  );
+  const [confirmedIds, setConfirmedIds] = useState<ReadonlySet<string>>(new Set());
 
   function markUncertain() {
     lock.current = "uncertain";
@@ -78,11 +73,7 @@ export function useAssignmentSubmission(
   }
 
   async function submit(ids: readonly string[]) {
-    if (
-      !submitAssignments ||
-      lock.current !== "idle" ||
-      ids.length === 0
-    ) {
+    if (!submitAssignments || lock.current !== "idle" || ids.length === 0) {
       return;
     }
 
@@ -100,10 +91,7 @@ export function useAssignmentSubmission(
       }
 
       if (outcome.status === "rejected") {
-        if (
-          outcome.code === "INTERNAL" ||
-          outcome.code === "SERVICE_UNAVAILABLE"
-        ) {
+        if (outcome.code === "INTERNAL" || outcome.code === "SERVICE_UNAVAILABLE") {
           markUncertain();
           return;
         }
@@ -111,9 +99,7 @@ export function useAssignmentSubmission(
         setFeedback({
           status: "failed",
           code: outcome.code,
-          rejectedHouseholds: (
-            outcome.rejectedHouseholds ?? []
-          ).filter((household) =>
+          rejectedHouseholds: (outcome.rejectedHouseholds ?? []).filter((household) =>
             requestedIds.includes(household.beneficiaryId),
           ),
           canRetry: outcome.code === "RATE_LIMITED",
@@ -138,15 +124,15 @@ export function useAssignmentSubmission(
         return;
       }
 
-      setConfirmedIds(
-        (previous) => new Set([...previous, ...accepted]),
-      );
+      setConfirmedIds((previous) => new Set([...previous, ...accepted]));
 
       onAccepted(accepted);
 
       setFeedback({
         status: "result",
         accepted: accepted.size,
+        addedCount: outcome.addedCount,
+        alreadyAssignedCount: outcome.alreadyAssignedCount,
       });
     } catch {
       markUncertain();
@@ -163,10 +149,19 @@ export function useAssignmentSubmission(
     }
   }
 
+  // Called only after a successful authoritative membership read. Never sends a write.
+  function reconciled(assignedIds: readonly string[]) {
+    if (lock.current === "in-flight") return;
+    lock.current = "idle";
+    onAccepted(new Set(assignedIds));
+    setFeedback({ status: "idle" });
+  }
+
   return {
     confirmedIds,
     feedback,
     submit,
     editSelection,
+    reconciled,
   };
 }

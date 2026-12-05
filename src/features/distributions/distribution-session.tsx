@@ -31,6 +31,7 @@ export type DistributionAction =
   | { type: "draft"; draft: DistributionDraft }
   | { type: "discard" }
   | { type: "creation-confirmed"; name: string; replayed: boolean }
+  | { type: "assignment-confirmed"; added: number; alreadyAssigned: number }
   | { type: "create"; id: string; candidates: readonly DemoBeneficiary[] }
   | { type: "assign"; roundId: string; ids: string[]; candidates: readonly DemoBeneficiary[] }
   | { type: "dismiss" };
@@ -58,6 +59,11 @@ export function distributionReducer(
         notice: action.replayed
           ? `Earlier creation of “${action.name}” confirmed. Current records are being refreshed.`
           : `Round “${action.name}” created.`,
+      };
+    case "assignment-confirmed":
+      return {
+        ...state,
+        notice: `${action.added} new assignments saved. ${action.alreadyAssigned} households were already assigned. Current records are being refreshed.`,
       };
     case "dismiss":
       return { ...state, notice: null };

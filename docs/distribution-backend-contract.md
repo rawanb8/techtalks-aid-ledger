@@ -16,6 +16,11 @@ and [coverage and verification](distribution-verification.md).
 
 ## Contract status and decisions needed
 
+**AID-129 update:** Existing-round assignment now uses the merged protected API-08
+contract. The new RLS-bound `distribution_assignment_candidates` RPC supplies its
+live paginated picker; API-06/API-11 adapters retain their existing contracts.
+Removal remains a separate follow-up. See [implementation and limitations](AID-129-assignment.md).
+
 **Confirmed** below means specified in the TDD or enforced by checked-in SQL. It does
 not mean a deployed distribution API has been verified. This frontend uses synthetic
 records and performs no live distribution requests.

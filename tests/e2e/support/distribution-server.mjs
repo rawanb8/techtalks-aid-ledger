@@ -1,11 +1,11 @@
 // A loopback-only Auth/PostgREST/Edge Function fixture for the distribution UI tests.
 // It replaces the upstream service, not the application's auth or permission checks.
 import { createServer } from "node:http";
-import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { createDistributionHandler } from "../../../supabase/functions/create-distribution/handler.ts";
+import { createAssignmentHandler } from "../../../supabase/functions/manage-round-assignment/handler.ts";
 
 const user = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -41,10 +41,92 @@ const volunteerSession = {
 const createReceipts = new Map();
 let authRequests = 0;
 let authGate;
-<<<<<<< HEAD
+let releaseAuth;
 // Synthetic persistence exercises the actual HTTP handler, never a hosted database.
 const rounds = new Map();
-const receipts = new Map();
+const householdId = (n) => `a1290000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const households = new Map(
+  Array.from({ length: 35 }, (_, i) => {
+    const n = i + 1;
+    return [
+      householdId(n),
+      {
+        id: householdId(n),
+        family_name: `Assignment household ${String(n).padStart(3, "0")}`,
+        area: n === 35 ? "Other area" : "Test area",
+        status: n === 30 ? "inactive" : n === 31 ? "duplicate" : "active",
+        created_at: "2026-12-01T10:00:00Z",
+        pendingDuplicateReview: n === 2 || n === 29,
+      },
+    ];
+  }),
+);
+const memberships = new Map();
+const pickups = new Map();
+const roundMembers = (id) => {
+  if (!memberships.has(id)) memberships.set(id, new Map());
+  return memberships.get(id);
+};
+const stats = (id) => {
+  const rows = [...roundMembers(id).values()],
+    completed = rows.filter((row) => pickups.has(row.id)).length;
+  return { assigned: rows.length, completed, pending: rows.length - completed };
+};
+const assignRound = createAssignmentHandler({
+  allowedOrigins: ["http://localhost:3100"],
+  verifyUser: async (value) => ({
+    data: { user: value === token ? user : value === volunteerToken ? volunteerUser : null },
+    error: null,
+  }),
+  findStaff: async (id) => ({
+    data: { role: id === user.id ? "coordinator" : "volunteer" },
+    error: null,
+  }),
+  assign: async (args) => {
+    const round = rounds.get(args.p_round_id);
+    if (!round) return { data: null, error: { code: "AL404" } };
+    if (!["planned", "active"].includes(round.status))
+      return { data: null, error: { code: "AL409", details: '{"reason":"round_not_assignable"}' } };
+    const existing = roundMembers(round.id);
+    const rejected = args.p_beneficiary_ids
+      .filter((id) => !existing.has(id) && households.get(id)?.status !== "active")
+      .map((id) => ({
+        beneficiary_id: id,
+        reason: households.has(id) ? `household_${households.get(id).status}` : "not_found",
+      }));
+    if (rejected.length)
+      return {
+        data: null,
+        error: {
+          code: "AL409",
+          details: JSON.stringify({ reason: "households_not_eligible", rejected }),
+        },
+      };
+    const assignments = [];
+    for (const id of args.p_beneficiary_ids)
+      if (!existing.has(id)) {
+        const row = {
+          id: randomUUID(),
+          round_id: round.id,
+          beneficiary_id: id,
+          assigned_at: new Date().toISOString(),
+        };
+        existing.set(id, row);
+        assignments.push(row);
+      }
+    return {
+      data: {
+        round,
+        assignments,
+        added_count: assignments.length,
+        already_assigned_count: args.p_beneficiary_ids.length - assignments.length,
+        rejected_count: 0,
+        stats: stats(round.id),
+      },
+      error: null,
+    };
+  },
+});
 const createRound = createDistributionHandler({
   allowedOrigins: ["http://localhost:3100"],
   verifyUser: async (value) => ({
@@ -56,9 +138,11 @@ const createRound = createDistributionHandler({
     error: null,
   }),
   create: async (args) => {
+    if (args.p_name === "Rejected protected plan" || args.p_beneficiary_ids.length !== 0)
+      return { data: null, error: { code: "AL400" } };
     const key = `${args.p_actor}:${args.p_idempotency_key}`;
     const payload = JSON.stringify([args.p_name, args.p_distribution_date, args.p_beneficiary_ids]);
-    const previous = receipts.get(key);
+    const previous = createReceipts.get(key);
     if (previous)
       return previous.payload === payload
         ? { data: { ...previous.data, replayed: true }, error: null }
@@ -79,15 +163,13 @@ const createRound = createDistributionHandler({
       replayed: false,
     };
     rounds.set(round.id, round);
-    receipts.set(key, { payload, data });
+    createReceipts.set(key, { payload, data });
     return { data, error: null };
   },
 });
-=======
-let releaseAuth;
 const storedId = (group, number) =>
   `${group}0000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
-const rounds = [
+const storedRounds = [
   {
     id: storedId(4, 1),
     name: "Stored coastal relief",
@@ -101,9 +183,9 @@ const rounds = [
     status: "planned",
   })),
 ];
-const assignments = Array.from({ length: 27 }, (_, index) => ({
+const storedAssignments = Array.from({ length: 27 }, (_, index) => ({
   id: storedId(5, index + 1),
-  round_id: rounds[0].id,
+  round_id: storedRounds[0].id,
   beneficiary_id: storedId(6, index + 1),
   assigned_at: "2026-12-01T10:00:00Z",
   beneficiary: {
@@ -145,8 +227,7 @@ function filterRounds(params) {
     .replace(/\\(.)/g, "$1")
     .toLowerCase();
   const [field, direction] = (params.get("order") ?? "id.asc").split(",")[0].split(".");
-  const createdRounds = Array.from(createReceipts.values(), ({ round }) => round);
-  return [...rounds, ...createdRounds]
+  return [...rounds.values()]
     .filter(
       (round) =>
         (!id || round.id === id) &&
@@ -159,88 +240,80 @@ function filterRounds(params) {
     });
 }
 
-async function createRound(request, response, staff) {
-  const reject = (status, code, message, headers) =>
-    json(response, status, { success: false, error: { code, message } }, headers);
-  if (!staff) return reject(401, "SIGN_IN_REQUIRED", "Sign in to continue.");
-  if (staff.role !== "coordinator") return reject(403, "FORBIDDEN", "Coordinator access required.");
-
-  let payload;
-  try {
-    const chunks = [];
-    for await (const chunk of request) chunks.push(chunk);
-    payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    return reject(400, "INVALID_INPUT", "Invalid request body.");
+const assignmentHouseholds = [...households.values()];
+function resetCreationFixture() {
+  createReceipts.clear();
+  rounds.clear();
+  memberships.clear();
+  pickups.clear();
+  households.clear();
+  for (const household of assignmentHouseholds) households.set(household.id, { ...household });
+  for (const round of storedRounds) rounds.set(round.id, { ...round });
+  for (const row of storedAssignments) {
+    households.set(row.beneficiary_id, {
+      ...row.beneficiary,
+      created_at: row.assigned_at,
+      pendingDuplicateReview: false,
+    });
+    roundMembers(row.round_id).set(row.beneficiary_id, {
+      id: row.id,
+      round_id: row.round_id,
+      beneficiary_id: row.beneficiary_id,
+      assigned_at: row.assigned_at,
+    });
+    if (row.pickup) pickups.set(row.id, { ...row.pickup });
   }
-  const key = request.headers["idempotency-key"];
-  if (
-    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key ?? "") ||
-    typeof payload?.name !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(payload.distribution_date) ||
-    !Array.isArray(payload.beneficiary_ids) ||
-    payload.beneficiary_ids.length !== 0 ||
-    payload.name === "Rejected protected plan"
-  ) {
-    return reject(400, "INVALID_INPUT", "The round details were rejected.");
-  }
+}
+resetCreationFixture();
 
-  const receiptKey = `${staff.user.id}:${key}`;
-  const existing = createReceipts.get(receiptKey);
-  if (existing) {
-    if (
-      existing.round.name !== payload.name ||
-      existing.round.distribution_date !== payload.distribution_date
-    ) {
-      return reject(409, "IDEMPOTENCY_KEY_REUSED", "This key belongs to a different request.");
+async function serveDistributionWrite(request, response, url) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const handler = url.pathname.endsWith("manage-round-assignment") ? assignRound : createRound;
+  const result = await handler(
+    new Request(url, {
+      method: request.method,
+      headers: request.headers,
+      ...(["GET", "HEAD"].includes(request.method) ? {} : { body: Buffer.concat(chunks) }),
+    }),
+  );
+  for (const [name, value] of result.headers) response.setHeader(name, value);
+  response.setHeader("Access-Control-Expose-Headers", "Retry-After, Content-Range");
+  const body = await result.text();
+  if (handler === createRound && (result.status === 200 || result.status === 201)) {
+    const envelope = JSON.parse(body);
+    if (envelope.data.round.name === "Recover protected plan") {
+      const receipt = createReceipts.get(user.id + ":" + request.headers["idempotency-key"]);
+      // Commit through the real handler, then simulate a lost response and rejected retry.
+      if (result.status === 201) {
+        receipt.rejectNextReplay = true;
+        return json(response, 503, {
+          success: false,
+          error: { code: "SERVICE_UNAVAILABLE", message: "Creation could not be confirmed." },
+        });
+      }
+      if (receipt.rejectNextReplay) {
+        receipt.rejectNextReplay = false;
+        return json(
+          response,
+          429,
+          { success: false, error: { code: "RATE_LIMITED", message: "Retry later." } },
+          { "Retry-After": "0" },
+        );
+      }
     }
-    if (existing.rejectNextReplay) {
-      existing.rejectNextReplay = false;
-      return reject(429, "RATE_LIMITED", "Retry later.", { "Retry-After": "0" });
-    }
-    const { round } = existing;
-    return json(response, 200, { success: true, data: createReceipt(round, true) });
   }
-
-  const round = {
-    id: randomUUID(),
-    name: payload.name,
-    distribution_date: payload.distribution_date,
-    status: "planned",
-  };
-  const recover = payload.name === "Recover protected plan";
-  createReceipts.set(receiptKey, { round, rejectNextReplay: recover });
-  // The fixture commits first, then withholds confirmation to exercise recovery.
-  if (recover) return reject(503, "SERVICE_UNAVAILABLE", "Creation could not be confirmed.");
-  return json(response, 201, { success: true, data: createReceipt(round, false) });
+  response.writeHead(result.status);
+  response.end(body);
 }
 
-function createReceipt(round, replayed) {
-  return {
-    round,
-    added_count: 0,
-    already_assigned_count: 0,
-    rejected_count: 0,
-    assignments: [],
-    stats: { assigned: 0, completed: 0, pending: 0 },
-    replayed,
-  };
-}
-
->>>>>>> origin/main
 const fixture = createServer(async (request, response) => {
   response.setHeader("Access-Control-Allow-Origin", "http://localhost:3100");
-  response.setHeader("Access-Control-Expose-Headers", "Content-Range");
   response.setHeader(
     "Access-Control-Allow-Headers",
-<<<<<<< HEAD
     "authorization, apikey, content-type, x-client-info, x-supabase-api-version, idempotency-key, prefer, range, range-unit, accept-profile, content-profile, x-retry-count",
   );
-=======
-    "authorization, apikey, content-type, x-client-info, x-supabase-api-version, idempotency-key, accept-profile, prefer, x-retry-count",
-  );
   response.setHeader("Access-Control-Expose-Headers", "Retry-After, Content-Range");
->>>>>>> origin/main
   response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS");
   response.setHeader("Content-Type", "application/json");
   if (request.method === "OPTIONS") {
@@ -250,24 +323,54 @@ const fixture = createServer(async (request, response) => {
   }
   const url = new URL(request.url, "http://127.0.0.1");
   const path = url.pathname;
-<<<<<<< HEAD
-  if (path === "/functions/v1/create-distribution") {
+  if (
+    ["/functions/v1/create-distribution", "/functions/v1/manage-round-assignment"].includes(path)
+  ) {
+    await serveDistributionWrite(request, response, url);
+    return;
+  }
+  if (path === "/__test__/assignment-round" && request.method === "POST") {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
-    const result = await createRound(
-      new Request(url, {
-        method: request.method,
-        headers: request.headers,
-        body: Buffer.concat(chunks),
-      }),
-    );
-    response.writeHead(result.status, Object.fromEntries(result.headers));
-    response.end(await result.text());
-=======
-  if (path === "/__test__/reset-creation" && request.method === "POST") {
-    createReceipts.clear();
+    const options = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+    for (const [id, row] of households)
+      households.set(id, {
+        ...row,
+        status:
+          id === householdId(30) ? "inactive" : id === householdId(31) ? "duplicate" : "active",
+      });
+    const round = {
+      id: randomUUID(),
+      name: `Assignment synthetic ${randomUUID()}`,
+      distribution_date: "2026-12-10",
+      status: options.status ?? "active",
+    };
+    rounds.set(round.id, round);
+    for (let n = 1; n <= 9; n++) {
+      const row = {
+        id: randomUUID(),
+        round_id: round.id,
+        beneficiary_id: householdId(n),
+        assigned_at: "2026-12-01T10:00:00Z",
+      };
+      roundMembers(round.id).set(row.beneficiary_id, row);
+      if (n === 1 && options.pickup)
+        pickups.set(row.id, { id: randomUUID(), picked_up_at: "2026-12-02T10:00:00Z" });
+    }
+    response.end(JSON.stringify(round));
+    return;
+  }
+  if (path === "/__test__/inactivate-household" && request.method === "POST") {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const { id } = JSON.parse(Buffer.concat(chunks).toString());
+    households.set(id, { ...households.get(id), status: "inactive" });
     response.end("{}");
->>>>>>> origin/main
+    return;
+  }
+  if (path === "/__test__/reset-creation" && request.method === "POST") {
+    resetCreationFixture();
+    response.end("{}");
     return;
   }
   if (path === "/__test__/pause-page-auth" && request.method === "POST") {
@@ -303,35 +406,110 @@ const fixture = createServer(async (request, response) => {
   else if (path === "/auth/v1/logout" && staff) response.end("{}");
   else if (path === "/rest/v1/users" && staff)
     response.end(JSON.stringify({ id: staff.user.id, full_name: staff.name, role: staff.role }));
-<<<<<<< HEAD
-  else if (path === "/rest/v1/distribution_rounds" && staff) {
-    let rows = [...rounds.values()];
-    const target = url.searchParams.get("id")?.replace(/^eq\./, "");
-    if (target) rows = rows.filter((round) => round.id === target);
-    const search = url.searchParams
-      .get("name")
-      ?.replace(/^imatch\./, "")
-      .toLowerCase();
-    if (search) rows = rows.filter((round) => round.name.toLowerCase().includes(search));
-    const status = url.searchParams.get("status")?.replace(/^eq\./, "");
-    if (status) rows = rows.filter((round) => round.status === status);
-    const total = rows.length;
-    rows = rows.slice(
-      Number(url.searchParams.get("offset") ?? 0),
-      Number(url.searchParams.get("offset") ?? 0) + Number(url.searchParams.get("limit") ?? 15),
+  else if (
+    path === "/rest/v1/rpc/distribution_assignment_candidates" &&
+    staff?.role === "coordinator"
+  ) {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const { p_round_id, p_query: q = {} } = JSON.parse(Buffer.concat(chunks).toString());
+    const round = rounds.get(p_round_id);
+    if (!round) {
+      response.writeHead(404);
+      response.end(JSON.stringify({ code: "AL404" }));
+      return;
+    }
+    const projected = [...households.values()].map((row) => ({
+      ...row,
+      assignedToRound: roundMembers(round.id).has(row.id),
+      eligible:
+        row.status === "active" &&
+        !roundMembers(round.id).has(row.id) &&
+        ["planned", "active"].includes(round.status),
+    }));
+    let matching = projected.filter(
+      (row) =>
+        (!q.search ||
+          q.search
+            .trim()
+            .toLowerCase()
+            .split(/\s+/)
+            .every((word) =>
+              `${row.family_name} ${row.id} ${row.area}`.toLowerCase().includes(word),
+            )) &&
+        (!q.area || row.area === q.area) &&
+        (!q.status || q.status === "all" || row.status === q.status) &&
+        (!q.eligibility ||
+          q.eligibility === "all" ||
+          row.eligible === (q.eligibility === "eligible")) &&
+        (!q.assignment ||
+          q.assignment === "all" ||
+          row.assignedToRound === (q.assignment === "assigned")) &&
+        (!q.selectedOnly || q.selected_ids.includes(row.id)) &&
+        (!q.duplicateReview ||
+          q.duplicateReview === "all" ||
+          (q.duplicateReview === "confirmed"
+            ? row.status === "duplicate"
+            : q.duplicateReview === "pending"
+              ? row.pendingDuplicateReview && row.status !== "duplicate"
+              : !row.pendingDuplicateReview && row.status !== "duplicate")),
     );
-    response.setHeader(
-      "Content-Range",
-      rows.length ? `0-${rows.length - 1}/${total}` : `*/${total}`,
+    matching.sort(
+      (a, b) =>
+        (q.sort?.startsWith("area")
+          ? a.area.localeCompare(b.area) || a.family_name.localeCompare(b.family_name)
+          : a.family_name.localeCompare(b.family_name)) * (q.sort?.endsWith("desc") ? -1 : 1) ||
+        a.id.localeCompare(b.id),
     );
+    const total = matching.length,
+      eligibleTotal = matching.filter((row) => row.eligible).length,
+      pageSize = q.pageSize ?? 25,
+      pageCount = Math.max(1, Math.ceil(total / pageSize)),
+      page = Math.min(q.page ?? 1, pageCount);
     response.end(
-      JSON.stringify(
-        request.headers.accept?.includes("vnd.pgrst.object") ? (rows[0] ?? null) : rows,
-      ),
+      JSON.stringify({
+        round,
+        stats: stats(round.id),
+        items: matching.slice((page - 1) * pageSize, page * pageSize),
+        total,
+        eligibleTotal,
+        pageSize,
+        pageCount,
+        page,
+        areas: [...new Set([...households.values()].map((row) => row.area))].sort(),
+      }),
     );
   } else if (
+    path === "/rest/v1/round_beneficiaries" &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    staff?.role === "coordinator"
+  ) {
+    const roundId = url.searchParams.get("round_id")?.replace(/^eq\./, "");
+    let rows = [...roundMembers(roundId).values()];
+    if (url.searchParams.get("select")?.includes("!inner"))
+      rows = rows.filter((row) => pickups.has(row.id));
+    rows = rows.map((row) => {
+      const household = households.get(row.beneficiary_id);
+      return {
+        ...row,
+        beneficiary: {
+          id: household.id,
+          family_name: household.family_name,
+          area: household.area,
+          status: household.status,
+        },
+        pickup: pickups.get(row.id) ?? null,
+      };
+    });
+    readRows(request, response, url.searchParams, rows);
+  } else if (
+    path === "/rest/v1/distribution_rounds" &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    staff?.role === "coordinator"
+  ) {
+    readRows(request, response, url.searchParams, filterRounds(url.searchParams));
+  } else if (
     [
-      "/rest/v1/round_beneficiaries",
       "/rest/v1/pickups",
       "/rest/v1/beneficiaries",
       "/rest/v1/duplicate_review_details",
@@ -341,29 +519,6 @@ const fixture = createServer(async (request, response) => {
     response.setHeader("Content-Range", "*/0");
     response.end("[]");
   } else {
-=======
-  else if (
-    path === "/rest/v1/distribution_rounds" &&
-    request.method === "GET" &&
-    staff?.role === "coordinator"
-  )
-    readRows(request, response, url.searchParams, filterRounds(url.searchParams));
-  else if (
-    path === "/rest/v1/round_beneficiaries" &&
-    (request.method === "GET" || request.method === "HEAD") &&
-    staff?.role === "coordinator"
-  ) {
-    const onlyCompleted = url.searchParams.get("select") === "id,pickup:pickups!inner(id)";
-    const rows = assignments.filter(
-      (assignment) =>
-        url.searchParams.get("round_id") === `eq.${assignment.round_id}` &&
-        (!onlyCompleted || assignment.pickup !== null),
-    );
-    readRows(request, response, url.searchParams, rows);
-  } else if (path === "/functions/v1/create-distribution" && request.method === "POST")
-    await createRound(request, response, staff);
-  else {
->>>>>>> origin/main
     response.writeHead(401);
     response.end(JSON.stringify({ message: "Test session required" }));
   }

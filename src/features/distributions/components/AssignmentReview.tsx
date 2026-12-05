@@ -1,4 +1,3 @@
-
 import { Alert } from "../../../components/ui/Alert";
 import { Button } from "../../../components/ui/Button";
 import { PageHeader } from "../../../components/ui/PageHeader";
@@ -8,10 +7,7 @@ import type {
   RejectedHousehold,
 } from "../assignment-submission";
 import { formatDistributionDate } from "../content";
-import type {
-  DemoBeneficiary,
-  DistributionRoundPreview,
-} from "../types";
+import type { DemoBeneficiary, DistributionRoundPreview } from "../types";
 import { SelectedHouseholds } from "./SelectedHouseholds";
 
 const errorMessages: Record<AssignmentErrorCode, string> = {
@@ -20,28 +16,17 @@ const errorMessages: Record<AssignmentErrorCode, string> = {
   FORBIDDEN: "You do not have permission to assign households.",
   ROUND_NOT_FOUND: "This distribution round no longer exists.",
   METHOD_NOT_ALLOWED: "This assignment operation is unavailable.",
-  ROUND_NOT_ASSIGNABLE:
-    "This round no longer accepts household assignments.",
-  HOUSEHOLDS_NOT_ELIGIBLE:
-    "Some households are not eligible. No new assignments were saved.",
-  PICKUP_HISTORY_PROTECTED:
-    "This operation would affect protected pickup history.",
-  IDEMPOTENCY_KEY_REUSED:
-    "The request conflicts with an earlier operation. Review the round.",
-  PAYLOAD_TOO_LARGE:
-    "Too many households were submitted. Reduce your selection.",
-  RATE_LIMITED:
-    "Too many requests. Wait before trying again.",
-  INTERNAL:
-    "The assignment outcome could not be verified.",
-  SERVICE_UNAVAILABLE:
-    "The service is temporarily unavailable.",
+  ROUND_NOT_ASSIGNABLE: "This round no longer accepts household assignments.",
+  HOUSEHOLDS_NOT_ELIGIBLE: "Some households are not eligible. No new assignments were saved.",
+  PICKUP_HISTORY_PROTECTED: "This operation would affect protected pickup history.",
+  IDEMPOTENCY_KEY_REUSED: "The request conflicts with an earlier operation. Review the round.",
+  PAYLOAD_TOO_LARGE: "Too many households were submitted. Reduce your selection.",
+  RATE_LIMITED: "Too many requests. Wait before trying again.",
+  INTERNAL: "The assignment outcome could not be verified.",
+  SERVICE_UNAVAILABLE: "The service is temporarily unavailable.",
 };
 
-const rejectionReasons: Record<
-  RejectedHousehold["reason"],
-  string
-> = {
+const rejectionReasons: Record<RejectedHousehold["reason"], string> = {
   not_found: "Household no longer exists",
   household_inactive: "Household is inactive",
   household_duplicate: "Household is marked as a duplicate",
@@ -56,6 +41,9 @@ export function AssignmentReview({
   onConfirm,
   onCancel,
   feedback,
+  onReconcile,
+  reconciling = false,
+  canConfirm = true,
 }: {
   round: DistributionRoundPreview;
   selected: readonly DemoBeneficiary[];
@@ -64,16 +52,16 @@ export function AssignmentReview({
   onConfirm: () => void;
   onCancel: () => void;
   feedback?: AssignmentFeedback;
+  onReconcile?: () => void;
+  reconciling?: boolean;
+  canConfirm?: boolean;
 }) {
-  const pending = feedback?.status === "submitting";
+  const pending = feedback?.status === "submitting" || reconciling;
   const uncertain = feedback?.status === "uncertain";
 
-  const needsReview =
-    uncertain ||
-    (feedback?.status === "failed" && !feedback.canRetry);
+  const needsReview = uncertain || (feedback?.status === "failed" && !feedback.canRetry);
 
-  const retry =
-    feedback?.status === "failed" && feedback.canRetry;
+  const retry = feedback?.status === "failed" && feedback.canRetry;
 
   return (
     <>
@@ -85,28 +73,23 @@ export function AssignmentReview({
       />
 
       <div className="mb-5 border-y border-line py-4">
-        <p className="font-semibold text-ink">
-          {selected.length} households to assign
-        </p>
+        <p className="font-semibold text-ink">{selected.length} households to assign</p>
 
         <p className="mt-1 text-sm text-ink-muted">
-          Each new assignment starts with a pending pickup.
-          Existing pickup history is preserved.
+          Each new assignment starts with a pending pickup. Existing pickup history is preserved.
         </p>
       </div>
 
       {feedback && feedback.status !== "idle" && (
         <div className="mb-4 space-y-3">
           {feedback.status === "submitting" && (
-            <Alert>
-              Submitting assignments. Keep this page open.
-            </Alert>
+            <Alert>Submitting assignments. Keep this page open.</Alert>
           )}
 
           {feedback.status === "result" && (
             <Alert tone="success">
-              {feedback.accepted} household assignments confirmed.
-              Existing assignments remain unchanged.
+              {feedback.accepted} household assignments confirmed. Existing assignments remain
+              unchanged.
             </Alert>
           )}
 
@@ -114,37 +97,26 @@ export function AssignmentReview({
             <Alert tone="danger">
               <p>{errorMessages[feedback.code]}</p>
 
-              <p className="mt-1">
-                Your selection is still available.
-              </p>
+              <p className="mt-1">Your selection is still available.</p>
 
               {feedback.rejectedHouseholds.length > 0 && (
                 <ul className="mt-2 list-disc space-y-1 pl-5">
-                  {feedback.rejectedHouseholds.map(
-                    (household) => {
-                      const record = selected.find(
-                        (item) =>
-                          item.id === household.beneficiaryId,
-                      );
+                  {feedback.rejectedHouseholds.map((household) => {
+                    const record = selected.find((item) => item.id === household.beneficiaryId);
 
-                      return (
-                        <li key={household.beneficiaryId}>
-                          <strong>
-                            {record?.family_name ??
-                              "Selected household"}
-                          </strong>
-                          : {rejectionReasons[household.reason]}
-                        </li>
-                      );
-                    },
-                  )}
+                    return (
+                      <li key={household.beneficiaryId}>
+                        <strong>{record?.family_name ?? "Selected household"}</strong>:{" "}
+                        {rejectionReasons[household.reason]}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
 
               {!feedback.canRetry && (
                 <p className="mt-2">
-                  Review the selection or return to the round
-                  before submitting again.
+                  Review the selection or return to the round before submitting again.
                 </p>
               )}
             </Alert>
@@ -152,43 +124,38 @@ export function AssignmentReview({
 
           {feedback.status === "uncertain" && (
             <Alert tone="danger">
-              The assignment outcome is unknown. Return to
-              the round and check stored assignments before
-              trying again. Do not repeat the request until
-              its outcome has been reconciled.
+              The assignment outcome is unknown. Return to the round and check stored assignments
+              before trying again. Do not repeat the request until its outcome has been reconciled.
             </Alert>
           )}
         </div>
       )}
 
-      <SelectedHouseholds
-        records={selected}
-        onRemove={onRemove}
-        disabled={pending || uncertain}
-      />
+      <SelectedHouseholds records={selected} onRemove={onRemove} disabled={pending || uncertain} />
+      {!canConfirm && (
+        <Alert tone="warning">
+          Some selected households are no longer eligible. Remove them or check stored assignments
+          before continuing.
+        </Alert>
+      )}
 
       <div className="sticky bottom-0 mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-canvas py-3">
-        <Button
-          variant="secondary"
-          disabled={pending || uncertain}
-          onClick={onBack}
-        >
+        <Button variant="secondary" disabled={pending || uncertain} onClick={onBack}>
           Back to selection
         </Button>
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="ghost"
-            disabled={pending}
-            onClick={onCancel}
-          >
+          {onReconcile && needsReview && (
+            <Button disabled={pending} variant="secondary" onClick={onReconcile}>
+              {reconciling ? "Checking stored assignments..." : "Check stored assignments"}
+            </Button>
+          )}
+          <Button variant="ghost" disabled={pending} onClick={onCancel}>
             {uncertain ? "Return to round" : "Cancel"}
           </Button>
 
           <Button
-            disabled={
-              !selected.length || pending || needsReview
-            }
+            disabled={!selected.length || pending || needsReview || !canConfirm}
             onClick={onConfirm}
           >
             {pending
