@@ -1,6 +1,6 @@
 # AID-169 | Investigate scanner and device feasibility
 
-Evaluate camera permission and network limitations. Attach this evidence before Done.
+Evaluate camera permission and network limitations.
 
 ## Recommended client approach
 
@@ -18,24 +18,30 @@ the preference cannot be met. Request video only.
 - Serve device tests over trusted HTTPS. Localhost on the same device can be
   a secure development origin. A phone visiting an unencrypted LAN IP should
   receive a secure-origin explanation instead of repeated prompts.
-- Prompt after the operator picks a round and starts scanning. While the user
-  decides, show a waiting state and a cancel action. On denied permission,
+- Prompt after an active round is selected and the operator starts scanning. While the
+  user decides, show a waiting state and a cancel action. On denied permission,
   offer site settings and a user-initiated retry. For no camera, offer another
   device. For a busy or unreadable camera, ask the operator to close other
   camera apps or choose another camera.
-- Gate the first valid detection and pause/stop the scanner while checking or
+- Validate `aidledger:v1:<uuid>` locally and send only the UUID as the token
+  field. Reject bare UUIDs and unrelated or unsupported-version codes. Gate the
+  first valid detection and pause/stop the scanner while checking or
   confirming. Ignore duplicate callbacks and results belonging to an earlier
   round/session. Stop and then clear the scanner on cancel, navigation and round
   change. Close a stream that resolves after cancellation. Verify the browser
   stops showing its camera indicator.
-- For low light or damaged prints, offer steady framing, better lighting and
-  requesting a replacement code. A torch option depends on actual camera
-  capabilities. Manual opaque-token entry is a proposal requiring agreement.
-- Show separate check and confirmation progress. Offline and interrupted requests
-  leave the authoritative outcome unresolved. An interrupted check can retry when
-  connected if it is read-only. A confirmation with an unknown result requires
-  reconciliation. Keep frames local. Avoid logging tokens, storing camera media,
-  or queuing pickup transactions offline.
+- For low light or damaged prints, offer steady framing, better lighting, or
+  another approved device. A torch option depends on camera capabilities.
+  Escalate unreadable, lost or stolen cards to a coordinator. Manual token/name
+  entry and card rotation/reissue are outside MVP.
+- Show separate check and confirmation progress. Retry read-only checks when
+  connected. Respect `Retry-After` on 429 and use the protected pickup-status
+  lookup after an uncertain confirmation. Leave confirmation disabled while
+  unresolved and escalate unavailable status, including closed rounds for
+  volunteers, to a coordinator. Keep frames local and avoid logging tokens,
+  storing camera media or queuing offline writes.
+  [Canonical recovery](qr-pickup-contract.md#6-lost-responses-retries-and-historical-reconciliation)
+  [Throttling](qr-pickup-contract.md#7-privacy-error-handling-and-rate-limiting)
   [Media Capture and Streams](https://www.w3.org/TR/mediacapture-streams/)
   [Scanner lifecycle](https://scanapp.org/html5-qrcode-docs/docs/apis/classes/Html5Qrcode)
 
@@ -56,5 +62,6 @@ desktop browser at desktop and mobile viewport sizes.
 [Library browser support](https://github.com/mebjas/html5-qrcode)
 [WebKit capture guidance](https://webkit.org/blog/7763/a-closer-look-into-webrtc/)
 
-Assessment and recommended Jira status: Ready for review as a feasibility
-investigation. Field validation remains a future implementation dependency.
+The feasibility review supports the candidate recorded in the
+[seven decisions](qr-pickup-contract.md#9-resolution-of-the-seven-design-decisions).
+Physical-device and network behavior remain implementation dependencies.

@@ -100,7 +100,8 @@
         color: var(--ink-muted, #4d6264);
         font-size: .875rem;
       }
-      .recovery { margin-top: 1.15rem; }
+      .outcomes { margin-top: 1.15rem; }
+      .follow-up { margin-top: .7rem; }
       @media (min-width: 50rem) {
         header, main { padding-inline: 2rem; }
         .screens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -111,7 +112,7 @@
     <header>
       <span class="tag">AidLedger · Design only</span>
       <h1>QR pickup verification</h1>
-      <p class="intro">Wireframes for selecting an active round and reviewing an eligible assignment before confirming a pickup.</p>
+      <p class="intro">Scanner, review and pickup outcome states. Sample data and controls are illustrative.</p>
     </header>
     <main>
       <div class="screens">
@@ -120,13 +121,15 @@
           <label for="round">Active distribution round</label>
           <select class="field" id="round" disabled>
             <option>Winter essentials · 10 Dec 2026</option>
+            <option>Hygiene kits · 11 Dec 2026</option>
           </select>
           <div class="viewport" aria-label="Illustrated camera area">
             <div class="guide">Scan area</div>
           </div>
           <p class="caption">Hold the code inside the frame until it is read.</p>
           <div class="actions"><button type="button" disabled>Stop camera</button></div>
-          <p class="annotation">The selected round stays visible while the camera is open. After a scan, pause detection while the assignment is checked.</p>
+          <p class="annotation">Auto-select a sole active round. With multiple rounds, choose one before starting the camera. With none, show “No active distribution rounds” and Refresh rounds.</p>
+          <p class="annotation">Use the camera with <code>html5-qrcode</code> 2.3.8 over HTTPS. On permission denial or camera failure, offer a deliberate retry or another approved device. Ask a coordinator for help with unreadable, lost or stolen cards.</p>
         </section>
         <section class="card" aria-labelledby="preview-title">
           <h2 id="preview-title">Review assignment</h2>
@@ -135,18 +138,43 @@
           <dl>
             <div><dt>Household</dt><dd>Cedar Example household</dd></div>
             <div><dt>Area</dt><dd>North district</dd></div>
-            <div><dt>Assignment</dt><dd>Assigned to this round</dd></div>
           </dl>
           <div class="actions">
             <button type="button" class="primary" disabled>Confirm pickup</button>
             <button type="button" disabled>Scan again</button>
           </div>
-          <p class="annotation">Confirm sends a separate protected request in the proposed workflow. Show a receipt only after the server confirms the pickup.</p>
+          <p class="annotation">Validate the <code>aidledger:v1:</code> prefix and UUID locally, pause scanning and send the UUID and round with <code>confirm: false</code>. Enable Confirm pickup after a valid 200 eligible response. Only the operator’s confirmation sends <code>confirm: true</code>. Clear the preview if the session or round changes.</p>
         </section>
       </div>
-      <aside class="card recovery" aria-labelledby="connection-title">
-        <h3 id="connection-title">If confirmation is interrupted</h3>
-        <p>Show “Pickup status could not be confirmed.” Once online, check the recorded outcome before trying again.</p>
+      <div class="screens outcomes">
+        <section class="card" aria-labelledby="connection-title">
+          <h2 id="connection-title">Pickup outcome unknown</h2>
+          <p class="preview-context">Winter essentials · 10 Dec 2026</p>
+          <p>Check pickup status when you’re back online. Wait before handing out another package.</p>
+          <div class="actions">
+            <button type="button" class="primary" disabled>Check pickup status</button>
+          </div>
+          <p class="follow-up">If status is unavailable, ask a coordinator.</p>
+          <p class="annotation">Use the protected status lookup and keep confirmation blocked during reconciliation. A pending result can change. Any approved retry starts with a fresh check and explicit confirmation. Only coordinators can reconcile a closed round.</p>
+        </section>
+        <section class="card" aria-labelledby="result-title">
+          <h2 id="result-title">Pickup recorded</h2>
+          <p class="preview-context">Winter essentials · 10 Dec 2026</p>
+          <dl>
+            <div><dt>Household</dt><dd>Cedar Example household</dd></div>
+            <div><dt>Recorded at</dt><dd><time datetime="2026-12-10T09:35:00Z">10 Dec 2026, 11:35 (Beirut)</time></dd></div>
+          </dl>
+          <div class="actions">
+            <button type="button" class="primary" disabled>Scan next household</button>
+          </div>
+          <p class="annotation">Show this receipt only after a valid 201 response. For a stored pickup found during reconciliation, show “Pickup already recorded” with the stored time. Keep verifier identity in coordinator audit views.</p>
+        </section>
+      </div>
+      <aside class="card outcomes" aria-labelledby="rejection-title">
+        <h3 id="rejection-title">When a scan can’t proceed</h3>
+        <p>Prompt the operator to scan a valid AidLedger code. MVP recovery uses scanning and coordinator help, with no manual entry or card reissue.</p>
+        <p class="follow-up">Show the generic unavailable message for an inaccessible volunteer lookup. For an authorized duplicate, show “Aid already collected for this round” and its stored time. Keep household details out of failures.</p>
+        <p class="follow-up">If the active round closes, refresh the round list. If rate limited, show when the operator can try again. Keep any further action deliberate.</p>
       </aside>
     </main>
   </body>

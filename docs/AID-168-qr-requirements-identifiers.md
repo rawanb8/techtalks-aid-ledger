@@ -1,6 +1,6 @@
 # AID-168 | Review QR pickup requirements and identifiers
 
-Review R4, the opaque token and the selected active round. Attach this evidence before Done.
+Review R4, the opaque token and the selected active round.
 
 ## Confirmed design
 
@@ -8,10 +8,14 @@ Review R4, the opaque token and the selected active round. Attach this evidence 
   assigned to the selected active round. The volunteer explicitly confirms pickup.
   Repeats are rejected and concurrent attempts can yield at most one successful
   pickup. [PRD R4 and business rules](https://drive.google.com/open?id=13SIh461mhE1AHKHxK-8pHVjm0IhF2i9i)
-- TDD API-10 specifies an authenticated volunteer or coordinator, two UUID inputs
-  and a single atomic pickup operation. The token contains a random identifier
-  and carries no household attributes or authority to record a pickup.
-  [TDD API-10 and design decisions](https://drive.google.com/open?id=1p0gSfMz8F2x2-M1uJ3vW_ndL6HKT27GV)
+- The card encodes `aidledger:v1:<uuid>`. Validate the prefix and UUID locally,
+  reject bare UUIDs and unsupported versions, and submit only the UUID as the
+  token field. The opaque identifier contains no personal data and confers no
+  checkout authority. [QR format](qr-pickup-contract.md#1-qr-format-and-scanner-behavior)
+- Select from authorized active rounds via API-06. Show an empty state for zero,
+  auto-select one or prompt for a selection when there are several. Check
+  eligibility with required `confirm: false`, then submit `confirm: true` only
+  after the staff member explicitly confirms. [API-10 contract](qr-pickup-contract.md#3-api-10--request-and-response-contract)
 
 ## Repository cross-check
 
@@ -28,7 +32,16 @@ Files reviewed include the `20261120000100`, `20261120000300`,
 `/verify` page. Review verified the design against checked-in code and SQL.
 Live pickup activity is outside this sprint.
 
-Confirm the rule for historical assignments whose beneficiary subsequently
-becomes inactive or duplicate and settle preview visibility with Yasmine in
-[AID-171](AID-171-qr-api-contract.md). Assessment and recommended Jira status:
-Ready for review.
+For an authorized active-round assignment, check for a stored pickup before
+checking current household eligibility. A later inactive or duplicate status
+does not erase pickup history. A newly checked household must be active to
+receive a preview, which exposes only family name and area. Volunteers read
+pickup status/time through protected active-round projections. Historical
+reconciliation is coordinator-only. See the [canonical outcomes](qr-pickup-contract.md#4-checks-and-outcomes)
+and [reconciliation rules](qr-pickup-contract.md#6-lost-responses-retries-and-historical-reconciliation).
+
+Use synthetic QR fixtures and coordinate the generator format with Aya before
+implementation. Manual entry and lost/stolen card rotation or reissue are
+outside MVP. The current registration display and checked-in constraints
+provide repository evidence. Generation, device tests and R4 pickup
+verification remain future work.

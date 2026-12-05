@@ -1,35 +1,54 @@
 # AID-172 | Document QR decisions and open questions
 
-Prepare the R4 handoff for the next pickup sprint. Attach this evidence before Done.
+## Sprint 3 preparation evidence
 
 | Evidence | Handoff |
 | --- | --- |
-| [AID-168 requirements and identifiers](AID-168-qr-requirements-identifiers.md) | Opaque token → beneficiary → assignment in selected active round → unique pickup. |
-| [AID-169 scanner feasibility](AID-169-scanner-feasibility.md) | Existing scanner dependency is a candidate. HTTPS, permission recovery and physical-device tests are required for field readiness. |
-| [AID-170 interface design](AID-170-qr-interface-design.md) | Select active round, scan, preview, explicitly confirm then see the authoritative outcome. Recover separately from scanner, preview and confirmation failures. |
-| [AID-171 API-10 contract](AID-171-qr-api-contract.md) | TDD defines the confirmation write. Preview method/path, volunteer fields, eligibility and retry/reconciliation are pending Yasmine's approval. |
+| [AID-168 requirements and identifiers](AID-168-qr-requirements-identifiers.md) | Versioned opaque token resolves to a household, its assignment in the selected active round, and at most one pickup. |
+| [AID-169 scanner feasibility](AID-169-scanner-feasibility.md) | Use the locked scanner candidate, with HTTPS, permission recovery and physical-device verification for field readiness. |
+| [AID-170 interface design](AID-170-qr-interface-design.md) | Select the active round, scan, check, explicitly confirm, then display the authoritative outcome or reconcile. |
+| [AID-171 API alignment](AID-171-qr-api-contract.md) | Use the merged contract for HTTP status, exact envelopes, permissions, rate limiting and reconciliation. |
 
-## Implementation sequence after agreement
+## Seven decisions
 
-1. Confirm API-06 active-round selection and the authorized staff scopes. Record
-   the API-10 decisions and get the preview design approved before implementation.
-2. Build the protected, atomic pickup operation under the established auth and
-   RLS model. Use the stored assignment and one-pickup constraint. Return safe
-   duplicate and ineligible outcomes and avoid exposing tokens or personal data
-   in telemetry.
-3. Add the agreed read-only preview or update the UX if the team selects the
-   confirmation-only option. Recheck the role, round and assignment at write time.
-4. Implement the client-only scanner, stop on navigation and while confirming,
-   and wire the explicit confirmation and retry/reconciliation rules.
-5. Use synthetic accounts, rounds and QR fixtures in a designated disposable
-   Supabase project. Verify auth and RLS by role, invalid tokens, ineligible or
-   absent assignments, inactive and changing rounds, and concurrent attempts. A
-   duplicate or response replay should leave exactly one pickup. Test slow and
-   lost responses, keyboard and screen-reader navigation, actual iOS/Android
-   devices, occupied/unavailable cameras, low light and denied permissions.
+Rama agreed to these decisions for AID-123/AID-171 on 5 December 2026.
+See [canonical contract §9](qr-pickup-contract.md#9-resolution-of-the-seven-design-decisions)
+and [Rama's PR #19 comment](https://github.com/rawanb8/techtalks-aid-ledger/pull/19#issuecomment-7437321072).
 
-The design and handoff are complete for Sprint 3 preparation. The API-10 approval,
-deployed contracts, staging accounts and device exercise belong to the future
-implementation. Verification was an evidence cross-check against the PRD,
-TDD, migrations, feasibility and design records. Assessment and recommended Jira
-status: Ready for review.
+1. Check with `confirm: false`, then explicitly confirm with `confirm: true` for the atomic API-10 write.
+2. Encode `aidledger:v1:<uuid>` with no personal data. Validate the prefix and UUID locally and send only the UUID.
+3. Use camera scanning for MVP, with no manual entry. Camera or card failures go to another approved device or the coordinator. A coordinator-only manual fallback is a future decision.
+4. Load authorized active rounds via API-06. Show an empty state for zero, auto-select one, and require explicit selection for multiple. Keep the round name visible and reset scanner and preview on change or closure.
+5. Use `html5-qrcode` 2.3.8 as the scanner candidate, with trusted HTTPS, permission handling and camera cleanup. Verify on physical devices during implementation.
+6. Lost or stolen card rotation/reissue is outside MVP. Escalate to a coordinator and preserve pickup history.
+7. Give volunteers status and time for authorized active rounds via protected reads, with assignment ID on the list for joining. Historical reconciliation and lists are coordinator-only. Verifier identity stays in existing coordinator-authorized audit access.
+
+## Implementation sequence and open gates
+
+1. Confirm the approved PRD/TDD baseline and remaining acknowledgments with
+   Yasmine for SQL, permissions, mappings and throttling, Aya for QR generation
+   and fixtures, and the team leader for the TDD amendment and privacy scope.
+   Record approval and link the authoritative revision when available.
+   [Draft amendment and review roles](qr-pickup-tdd-amendment.md#8-engineering-decisions-and-approval-tdd-10)
+2. Coordinate the canonical round → household → assignment lock order with
+   API-05/08, round lifecycle and beneficiary status changes. Preserve uniqueness
+   and existing pickup history. Review the trusted SQL grants, protected reads
+   and shared limiter before any R4 implementation.
+   [Atomicity](qr-pickup-contract.md#5-atomic-confirmation-and-concurrency) · [Permissions](qr-pickup-contract.md#8-database-permissions-and-api-11-read-model)
+3. Wire scanner and confirmation states after the contract and environment
+   gates are met. Resolve uncertain writes through protected status lookup,
+   preserve coordinator-only history, and require a fresh check and explicit
+   confirmation for any appropriate retry.
+   [Reconciliation](qr-pickup-contract.md#6-lost-responses-retries-and-historical-reconciliation)
+4. Use a disposable Supabase environment with synthetic accounts and fixtures.
+   Verify exact envelopes, role boundaries, throttling, integrity, concurrent
+   changes, and lost/delayed responses. Exercise keyboard, screen readers and
+   real iOS/Android devices over HTTPS.
+   [Future R4 acceptance matrix](qr-pickup-contract.md#10-implementation-and-acceptance-tests-future-r4-sprint)
+
+The Sprint 3 deliverables are the aligned preparation documents and static
+wireframes. AID-170 records the viewport checks. AID-123 acceptance still
+requires the reviewed PR #17 and test evidence tied to the delivery commit.
+Link the evidence to Jira during closeout. Live API, database, camera and field
+acceptance belong to R4.
+[AID-123 acceptance criteria](https://rawanb248-1795022062951.atlassian.net/browse/AID-123)

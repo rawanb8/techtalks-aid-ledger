@@ -1,124 +1,31 @@
 # AID-171 | Agree QR request/response with Yasmine
 
-Align API-10 and explicit confirmation. Attach this evidence before Done.
-**Agreement pending.** No teammate approval was found in the reviewed repository
-or the project specifications.
+Use the [merged QR pickup contract](qr-pickup-contract.md) as the source for API
+shapes, HTTP status and error mappings, permissions, and recovery. Yasmine's
+[PR #19](https://github.com/rawanb8/techtalks-aid-ledger/pull/19) merged in
+`b45214b` and is present on this branch. Rama explicitly agreed to the seven
+decisions on 5 December 2026 and committed to aligning PR #17.
+[Rama's PR #19 comment](https://github.com/rawanb8/techtalks-aid-ledger/pull/19#issuecomment-7437321072)
 
-## Documented API-10
+## Frontend integration reference
 
-`POST /functions/v1/verify-pickup` is the pickup write. It accepts
-`qr_token` and `round_id` UUIDs, and uses the Supabase session to identify
-a volunteer or coordinator. The server checks assignment eligibility for the
-selected active round and records the verifier and time. PRD R4 puts operator
-confirmation between scan and the recorded pickup. The TDD describes one
-write endpoint and specifies no separate read-only preview.
-[PRD R4](https://drive.google.com/open?id=13SIh461mhE1AHKHxK-8pHVjm0IhF2i9i)
-[TDD API-10](https://drive.google.com/open?id=1p0gSfMz8F2x2-M1uJ3vW_ndL6HKT27GV)
+| Concern | Canonical reference |
+| --- | --- |
+| Scan and check | Validate and strip the versioned QR prefix locally. Both authenticated API-10 calls require a boolean `confirm`. Send `false` for the read-only check and accept only a validated HTTP 200 eligible response for the current session and round. [QR format](qr-pickup-contract.md#1-qr-format-and-scanner-behavior) · [Authentication](qr-pickup-contract.md#2-authentication-and-authorization) |
+| Explicit confirmation | Send `true` from Confirm pickup. Accept only the validated HTTP 201 completed receipt to show “Pickup recorded”. The server controls the verifier and timestamp and revalidates and writes atomically. [Request and success envelopes](qr-pickup-contract.md#3-api-10--request-and-response-contract) · [Locking and duplicate handling](qr-pickup-contract.md#5-atomic-confirmation-and-concurrency) |
+| Errors | Validate the canonical failure envelope and branch on HTTP status and `error.code`. An authorized 409 `ALREADY_COLLECTED` requires the stored timestamp in `error.details.picked_up_at`, including the insert-conflict fallback. Omit `details` for all other errors. Unknown, unassigned and inaccessible volunteer verification lookups share the same 404 `NOT_FOUND`. [Exact envelope and types](qr-pickup-contract.md#error-envelope-all-endpoints-in-this-document) · [HTTP outcome table](qr-pickup-contract.md#4-checks-and-outcomes) |
+| Uncertain confirmation | Use the protected read-only pickup-status companion. A completed lookup shows the stored status and time. A pending lookup is a snapshot and an unresolved lookup requires coordinator escalation. Confirmation remains unavailable while the outcome is unresolved. History is coordinator-only, including the volunteer's own earlier pickup. [Reconciliation request, responses and role mapping](qr-pickup-contract.md#6-lost-responses-retries-and-historical-reconciliation) |
+| Pickup list and privacy | Join authorized API-11 assignments to the protected status projection by assignment ID. The projection contains status and time, with the ID for joining. Both roles get the minimal projection. Coordinators can read historical rounds and retain existing authorized verifier access for audit. [Projection, pagination and grants](qr-pickup-contract.md#8-database-permissions-and-api-11-read-model) |
+| Throttling | Honor `Retry-After` on 429 and require an operator action for any later attempt. The shared per-staff limiter runs before the business operation. See the configurable initial limits and fail-closed 503 behavior in the contract. [Privacy and rate limiting](qr-pickup-contract.md#7-privacy-error-handling-and-rate-limiting) |
 
-Synthetic documented confirmation payload after the operator presses
-**Confirm pickup**. All examples in this document are illustrative.
+Use the verified staff session and follow the contract's no-store policy. Keep
+QR tokens out of URLs, logs, screenshots, analytics and local storage. Clear
+authorized display data on session change and keep camera frames local.
+[Privacy and data handling](qr-pickup-contract.md#7-privacy-error-handling-and-rate-limiting)
 
-```http
-POST /functions/v1/verify-pickup
-Authorization: Bearer <staff-session>
-Content-Type: application/json
-```
-
-```json
-{
-  "qr_token": "20000000-0000-4000-8000-000000000001",
-  "round_id": "10000000-0000-4000-8000-000000000001"
-}
-```
-
-```json
-{
-  "success": true,
-  "data": {
-    "pickup_id": "50000000-0000-4000-8000-000000000001",
-    "status": "completed",
-    "picked_up_at": "2026-12-10T09:35:00Z"
-  }
-}
-```
-
-The documented success status is 201. Verify required fields before showing
-success. Response status and the timestamp are independent of any camera event.
-
-## Proposed preview and errors
-
-Keep API-10 for confirmed writes. Discuss a separate protected read-only
-preview operation that receives the same body and returns only an eligibility
-decision and the minimum authorized display fields. Method/path are to be agreed.
-A protected POST is one option to keep the token out of URLs. Another option is
-an explicitly versioned read-only mode on the Edge Function route, with a separate
-server code path. If no read-only preview is approved, the operator can confirm
-the selected round and scan context before the existing write, with household
-details withheld until an authorized response. That changes the AID-170 preview
-flow and needs agreement.
-
-Proposed preview response, HTTP 200, using synthetic display data.
-
-```json
-{
-  "success": true,
-  "data": {
-    "eligibility": "eligible",
-    "round_id": "10000000-0000-4000-8000-000000000001",
-    "household": { "family_name": "Cedar Example household", "area": "North district" }
-  }
-}
-```
-
-An authorized matched preview can omit the household fields for roles that do
-not need them. Keep token, phone, lookup diagnostics, internal assignment IDs
-and verifier identity out of preview output. A request-time match is advisory.
-An explicit UI action gates the write call. The server still authenticates and
-revalidates the role, round, token and assignment. A client-supplied confirmation
-flag cannot provide authorization.
-
-| Status | Documented class | Proposed safe outcome and code |
-| --- | --- | --- |
-| 400 | Invalid or missing fields | `INVALID_INPUT`: “Scan a valid AidLedger code and select an active round.” |
-| 401 | Staff session missing | `SIGN_IN_REQUIRED`: “Sign in again to continue.” |
-| 403 | Caller denied | `FORBIDDEN`: “Your account cannot verify this pickup.” |
-| 404 | Token or round unrecognized | `NOT_FOUND`: “Code or round unavailable. Check the selected round and scan again.” |
-| 409 | Duplicate, ineligible household or inactive round | `ALREADY_COLLECTED`, `NOT_ASSIGNED`, `INELIGIBLE`, `ROUND_INACTIVE`. “Pickup was already recorded for this round,” “Household is not assigned to this round,” “Household is not eligible for this pickup,” or “Select an active round.” Specific detail depends on role visibility. |
-| 500 | Unexpected failure | `REQUEST_FAILED`: “Pickup could not be confirmed. Check its status before trying again.” |
-| Network failure | No authoritative response | Show status unknown. Reconnect and reconcile. No automatic write replay. |
-
-Illustrative proposed envelope for a 409 response.
-`{"success":false,"error":{"code":"ALREADY_COLLECTED","message":"Pickup was already recorded for this round."}}`
-
-## Transaction and decisions to review
-
-Check staff identity and authorization, UUID format, token-to-beneficiary
-resolution, active round and eligibility for that stored assignment. Future
-write code should validate and insert atomically, coordinating the round and
-assignment checks with status or membership changes. Use the unique
-`(round_id, beneficiary_id)` constraint to find one assignment and the unique
-`pickups.round_beneficiary_id` constraint to give at most one concurrent insert
-a successful outcome. Map repeats to a safe conflict. Derive `verified_by` and
-`picked_up_at` inside the protected operation. Existing pickups RLS allows
-coordinator reads only. A role-scoped preview or outcome lookup should maintain
-that access design.
-
-Yasmine to confirm the preview route or versioned alternative, authorized
-preview/duplicate fields for volunteers, eligibility when an assigned household
-later becomes inactive or duplicate, the stable error envelope and what to do
-after a lost confirmation response. TDD defines repeats as a conflict. A
-request identity that can replay the original authorized receipt is optional
-and needs agreement before retries can rely on it. Confirm transaction behavior
-when assignment or round status changes after preview.
-
-Verification consisted of comparing PRD R4, TDD API-10 and the checked-in schema
-and permissions. No API implementation or live calls were part of this ticket.
-Assessment: Pending approval. Recommended Jira status: In Progress.
-
-## Message for Yasmine
-
-> Could you review AID-171? I propose keeping API-10 as the explicit confirmation
-> write and agreeing a protected read-only preview for the selected round.
-> Please confirm the preview route and volunteer fields, eligibility after a
-> household status change, the conflict codes, and how to reconcile a lost
-> confirmation response. The proposal is in `docs/AID-171-qr-api-contract.md`.
+See [AID-170](AID-170-qr-interface-design.md) for operator states and
+[AID-172](AID-172-qr-sprint-handoff.md) for the seven decisions and implementation
+gates. The [TDD amendment](qr-pickup-tdd-amendment.md) is draft. This evidence
+covers Rama's agreement and the documentation alignment. Confirmation of the
+remaining acknowledgments and approval of the shared TDD revision are pending.
+API and transaction verification belong to future R4 implementation.
