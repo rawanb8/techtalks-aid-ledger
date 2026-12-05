@@ -12,7 +12,7 @@ import DistributionDetailsPage from "../../app/(dashboard)/distributions/[roundI
 import DistributionAssignmentPage from "../../app/(dashboard)/distributions/[roundId]/assign/page";
 import VerifyPage from "../../app/(dashboard)/verify/page";
 import ReportsPage from "../../app/(dashboard)/reports/page";
-import { ROUTES } from "../../src/config/routes";
+import { ROUTES, assignmentHref, distributionHref } from "../../src/config/routes";
 import { requireRouteAccess, requireStaff } from "../../src/lib/auth/server";
 
 const mocks = vi.hoisted(() => ({
@@ -85,8 +85,9 @@ describe("trusted staff sessions", () => {
     expect(mocks.getUser).toHaveBeenCalledOnce();
   });
 
-  it("verifies the user, reads only their profile, and returns profile role/name and Auth email", async () => {
+  it("verifies the user and returns the Auth ID with their staff profile and email", async () => {
     expect(await requireStaff()).toEqual({
+      userId: "staff-id",
       role: "volunteer",
       user: { name: "Layla Haddad", email: "layla@example.org" },
     });
@@ -140,18 +141,16 @@ const sharedPages = [
   [ROUTES.registerHousehold, RegistrationPage],
   [ROUTES.verify, VerifyPage],
 ] as const;
+const storedRoundId = "40000000-0000-4000-8000-000000000001";
 const coordinatorPages = [
   [ROUTES.duplicates, DuplicatesPage],
   [ROUTES.distributions, DistributionsPage],
-  [ROUTES.newDistribution, () => CreateDistributionPage({ searchParams: Promise.resolve({}) })],
+  [ROUTES.newDistribution, CreateDistributionPage],
   [
-    "/distributions/demo-round-1",
-    () => DistributionDetailsPage({ params: Promise.resolve({ roundId: "demo-round-1" }) }),
+    distributionHref(storedRoundId),
+    () => DistributionDetailsPage({ params: Promise.resolve({ roundId: storedRoundId }) }),
   ],
-  [
-    "/distributions/demo-round-1/assign",
-    () => DistributionAssignmentPage({ params: Promise.resolve({ roundId: "demo-round-1" }) }),
-  ],
+  [assignmentHref(storedRoundId), DistributionAssignmentPage],
   [ROUTES.reports, ReportsPage],
 ] as const;
 

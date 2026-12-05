@@ -56,7 +56,11 @@ describe("authentication proxy", () => {
     "/reports",
     "/reports/details",
   ])("redirects a volunteer from %s before rendering", async (path) => {
-    readStaff.mockResolvedValue({ role: "volunteer", user: { name: "Volunteer" } });
+    readStaff.mockResolvedValue({
+      userId: "staff-id",
+      role: "volunteer",
+      user: { name: "Volunteer" },
+    });
 
     const response = await proxy(new NextRequest(`https://aidledger.test${path}`));
 
@@ -71,8 +75,16 @@ describe("authentication proxy", () => {
 
   it("passes a coordinator through and checks their current role again on the next request", async () => {
     readStaff
-      .mockResolvedValueOnce({ role: "coordinator", user: { name: "Staff member" } })
-      .mockResolvedValueOnce({ role: "volunteer", user: { name: "Staff member" } });
+      .mockResolvedValueOnce({
+        userId: "staff-id",
+        role: "coordinator",
+        user: { name: "Staff member" },
+      })
+      .mockResolvedValueOnce({
+        userId: "staff-id",
+        role: "volunteer",
+        user: { name: "Staff member" },
+      });
 
     const request = () => new NextRequest("https://aidledger.test/reports");
     const allowed = await proxy(request());
@@ -92,7 +104,7 @@ describe("authentication proxy", () => {
         [{ name: "session", value: "refreshed", options: { path: "/" } }],
         { "cache-control": "private, no-store", pragma: "no-cache" },
       );
-      return { role: "volunteer", user: { name: "Volunteer" } };
+      return { userId: "staff-id", role: "volunteer", user: { name: "Volunteer" } };
     });
 
     const response = await proxy(

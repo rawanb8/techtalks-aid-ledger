@@ -10,6 +10,7 @@ import {
   type DistributionErrors,
   type DistributionFields,
   validateDistribution,
+  validateProtectedDistribution,
 } from "../distribution-validation";
 
 interface DistributionFormProps {
@@ -17,6 +18,7 @@ interface DistributionFormProps {
   onCancel: () => void;
   fields: DistributionFields;
   onChange: (fields: DistributionFields) => void;
+  protectedCreation?: boolean;
 }
 
 export function DistributionForm({
@@ -24,15 +26,20 @@ export function DistributionForm({
   onCancel,
   fields,
   onChange,
+  protectedCreation = false,
 }: DistributionFormProps) {
   const [errors, setErrors] = useState<DistributionErrors>({});
   const submitted = useRef(false);
+  const validate = protectedCreation ? validateProtectedDistribution : validateDistribution;
+  const nameHint = protectedCreation
+    ? "Use at least two non-whitespace characters and at most 150 after normalization."
+    : "Use 2 to 150 characters. Names may be reused.";
 
   function updateField(field: keyof DistributionFields, value: string) {
     const nextFields = { ...fields, [field]: value };
     onChange(nextFields);
     if (errors[field]) {
-      const result = validateDistribution(nextFields);
+      const result = validate(nextFields);
       setErrors((previous) => ({
         ...previous,
         [field]: result.valid ? undefined : result.errors[field],
@@ -44,7 +51,7 @@ export function DistributionForm({
     event.preventDefault();
     if (submitted.current) return;
 
-    const result = validateDistribution(fields);
+    const result = validate(fields);
     if (!result.valid) {
       setErrors(result.errors);
       const firstInvalidField = result.errors.name ? "name" : "distribution_date";
@@ -59,13 +66,7 @@ export function DistributionForm({
   return (
     <>
       <FormCard className="max-w-2xl" aria-label="Round details" onSubmit={handleSubmit} noValidate>
-        <FormField
-          id="round-name"
-          label="Round name"
-          required
-          hint="Use 2 to 150 characters. Names may be reused."
-          error={errors.name}
-        >
+        <FormField id="round-name" label="Round name" required hint={nameHint} error={errors.name}>
           <Input
             id="round-name"
             name="name"
@@ -74,7 +75,7 @@ export function DistributionForm({
             onChange={(event) => updateField("name", event.target.value)}
             invalid={Boolean(errors.name)}
             aria-describedby={fieldDescribedBy("round-name", {
-              hint: "Use 2 to 150 characters. Names may be reused.",
+              hint: nameHint,
               error: errors.name,
             })}
           />
@@ -100,7 +101,9 @@ export function DistributionForm({
           />
         </FormField>
         <FormActions>
-          <Button type="submit">Continue to households</Button>
+          <Button type="submit">
+            {protectedCreation ? "Review distribution" : "Continue to households"}
+          </Button>
           <Button variant="secondary" onClick={onCancel}>
             Cancel
           </Button>
