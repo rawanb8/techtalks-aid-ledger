@@ -60,6 +60,8 @@ async function fits(page: Page) {
 }
 
 test.beforeEach(async ({ page, context }) => {
+  const reset = await page.request.post("http://127.0.0.1:54329/__test__/reset-creation");
+  expect(reset.ok()).toBe(true);
   // Seed a test session. The real proxy and every server page still verify it
   // against the loopback upstream. Sign-in itself has separate auth coverage.
   const response = await page.request.post("http://127.0.0.1:54329/auth/v1/token");
@@ -165,6 +167,17 @@ test("a rejected retry cannot unlock a fresh creation after an unknown response"
   }
   await expect(page.getByText("Original creation confirmed")).toBeVisible();
   await expect(page).toHaveURL(/\/distributions\/new$/);
+  const { data } = await replay.json();
+  const storedRound = page.getByRole("link", { name: "View stored round" });
+  await expect(storedRound).toHaveAttribute("href", distributionHref(data.round.id));
+  await storedRound.click();
+  await expect(page.getByRole("heading", { name: "Recover protected plan" })).toBeVisible();
+  await count(page, "Assigned households", 0);
+  await count(page, "Completed pickups", 0);
+  await count(page, "Pending pickups", 0);
+  await page.getByRole("link", { name: "Back to distributions" }).click();
+  await page.getByRole("searchbox", { name: "Search rounds" }).fill("Recover protected plan");
+  await expect(page.getByRole("link", { name: "Recover protected plan" })).toHaveCount(1);
 });
 
 test("stored detail navigation preserves whole-round counts and gates assignment writes", async ({

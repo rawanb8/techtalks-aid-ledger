@@ -207,10 +207,16 @@ it("prevents repeated submissions and confirms the entire batch", async () => {
 
   expect(screen.getByText(/2 household assignments confirmed/)).toBeVisible();
 
-  expect(screen.queryByRole("region", { name: "Selected household list" })).toBeNull();
+  const selected = within(screen.getByRole("region", { name: "Selected household list" }));
+  expect(selected.getByRole("status")).toHaveTextContent(
+    "No households selected. Return to selection to choose households.",
+  );
+  expect(selected.queryByRole("listitem")).not.toBeInTheDocument();
 
   expect(submit).toHaveBeenCalledWith(["a", "b"]);
   expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(submit).toHaveBeenCalledTimes(1);
 });
 
 it("rejects the entire batch and preserves the selection", async () => {
