@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requireRouteAccess } from "@/src/lib/auth/server";
 import { ROUTES } from "@/src/config/routes";
 
-import { ModulePlaceholder } from "@/src/components/layout/ModulePlaceholder";
+import { DuplicateReviews } from "@/src/features/duplicates/DuplicateReviews";
 
 // This page waits for the coordinator role check before rendering.
 export const instant = false;
@@ -13,5 +13,5 @@ export const metadata: Metadata = {
 
 export default async function DuplicatesPage() {
   await requireRouteAccess(ROUTES.duplicates);
-  return <ModulePlaceholder moduleId="duplicates" />;
+  return <DuplicateReviews />;
 }

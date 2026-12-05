@@ -47,3 +47,114 @@ The merged AID-73 migration `20261128000200_duplicate_detection.sql` defines `re
 2. Expect HTTP `400`, `401`, and `403`, respectively. Verify that both sets of rows are unchanged after every request.
 3. With the AID-72 grants in place, try the RPC directly using the local anonymous and authenticated API roles. Expect execution to be denied and verify that both tables are unchanged. The authorized Edge Function should still be able to call the RPC using its local service role.
 4. While the current SQL text rules apply, submit a digits-only family name such as `12345` as a valid staff user. The Edge validator accepts its length, but the RPC raises `AL400`. Expect HTTP `400` with a generic validation message and verify both tables are unchanged.
+
+## AID-113 registration / directory integration audit
+
+Reviewed on 29 November 2026 (Asia/Beirut), on
+`feature/AID-112-navigation-integration` at `fd50484`, after merged PR #12.
+References: [PRD R1/R2](https://docs.google.com/document/d/13SIh461mhE1AHKHxK-8pHVjm0IhF2i9i/edit),
+[TDD API-01/API-02, schema and permission matrix](https://docs.google.com/document/d/1p0gSfMz8F2x2-M1uJ3vW_ndL6HKT27GV/edit),
+all nine checked-in migrations, and [backend permissions](../../docs/permissions.md).
+
+### Available implementations and blocker
+
+Registration UI is available from `beneficiary-registration`; its API integration
+is on `feature/AID-71-beneficiary-registration-api` and merged into main by PR #12.
+Permissions, atomic registration and duplicate detection are available from
+`feature/AID-72-73-permissions-duplicates` and are included in this checkout.
+Google authentication is on `feature/AID-70-google-authentication`.
+
+Inspected all ten current remote branch trees and their Beneficiaries pages:
+the branches above, `feature/AID-20-main-layout`, `feature/teal-sidebar`,
+`feature/AID-110-distribution-ui-states`, `feature/AID-111-distribution-tests-contract`,
+`feature/AID-112-navigation-integration`, and `main`. Also inspected every local
+head and remote-tracking ref, including older auth, database-schema and AID-76 refs.
+Every available Beneficiaries listing page still renders `ModulePlaceholder`;
+there are no directory components, data model, queries or directory integration
+tests. No AID-74 branch is available in this repository. This is a source
+availability blocker, independent of Jira status; no replacement directory was built.
+
+### Contract comparison with the actual schema
+
+| Field | Registration request / response | Database and directory handoff |
+| --- | --- | --- |
+| `id` | Not an input; returned as a UUID | Generated beneficiary PK; use the returned ID to retrieve the saved row. No synthetic household-code column. |
+| `family_name` | Required input; receipt uses the returned canonical name | Latest migration stores `varchar(500)` with a 2–150 non-whitespace character constraint. The RPC normalizes repeated whitespace. The TDD's older `varchar(150)` storage description predates this migration. |
+| `area` | Required input, up to 100 characters; not in API-01 response | Stored normalized text. Read the saved row rather than inventing an area from receipt fields. |
+| `phone` | Optional normalized input; omitted when blank; not in response | SQL `NULL` when omitted. The existing form accepts Lebanese formats; the backend accepts normalized international numbers. Do not add a required phone field. |
+| `status` | Server response is `active` | Database allows `active`, `inactive`, `duplicate`. A directory must retain all three statuses; a pending review is not a beneficiary status. |
+| `created_at` | Neither input nor API-01 response field | Database-generated timestamp; obtain it from an authorized read. Do not fabricate a client registration time. |
+| `registered_by` | Not a trusted input and not returned in the receipt | Verified staff ID supplied by the Edge Function; FK to `users`. Request it in directory reads only when needed by the design. |
+| `qr_token` | Opaque, server-generated UUID returned for the receipt | Unique stored token, independent of the beneficiary ID. Omit it from routine directory projections unless the workflow needs it. |
+| `possible_duplicates` | Response-only pending-warning list | Derived from committed `duplicate_reviews` rows; not a beneficiary column. Pending warnings do not mark the new household as a confirmed duplicate. |
+
+`src/types/beneficiary-registration.ts` re-exports the shared Edge Function types.
+API-01 is a receipt, not a complete beneficiary row. No competing directory type
+or second beneficiary dataset was introduced. The frontend's new `outcome`
+(`rejected`/`unknown`) describes submission certainty only; it is not sent to the
+backend or stored in the database.
+
+Both staff roles can register and read beneficiaries under current RLS. Guests
+cannot. Browser writes and direct RPC execution remain denied. Volunteers cannot
+read `duplicate_reviews`; any future directory review indicator must respect that
+boundary rather than weakening RLS or joining restricted records in the browser.
+
+### Independent fixes and verification boundaries
+
+The receipt now links to Beneficiaries. Network failures, HTTP 500 and unverifiable
+responses retain the details and lock resubmission in the current form, with a
+link to check beneficiaries. Definite 400/401/403 rejections allow correction.
+No automatic retry, idempotency claim or backend change was added. Reloading or
+opening another form can still create another request; persisted idempotency and
+reconciliation require a backend contract if safe retries are added later.
+
+`registration-contract.test.ts` runs frontend validation through the real Supabase
+SDK, client adapter and Edge handler with a **mocked RPC** for both roles. It also
+simulates a response lost after the mocked write. Existing handler tests cover
+invalid input, unauthorized callers, safe errors, verified attribution and warnings.
+These tests do not prove database persistence or deployed RLS behavior.
+
+Run the existing registration browser suite for both roles with:
+
+```sh
+npx playwright test --config playwright.registration.config.ts
+```
+
+This uses the existing loopback auth fixture and explicitly mocked registration
+responses. It covers the original responsive/Back/reset checks, actual receipt
+fields and pending warnings, links to/from Beneficiaries, invalid input, definite
+rejection, ambiguous API/network failures and guest redirects. It does not simulate
+a working directory or claim saved-record visibility/search. The default Playwright
+configuration still supports the existing synthetic staff credential login path.
+
+No live database checks were performed: local configuration points to a hosted
+Supabase project with public credentials only; no synthetic staff credentials,
+Docker runtime or disposable local PostgreSQL connection are available. No hosted
+beneficiary records were read or written. DB-01 through DB-06 remain live checks.
+
+Once AID-74's source is available, integrate its real authorized read model with
+API-01, refresh/requery on entry after registration (including retained App Router
+pages), and verify saved-record visibility and name/UUID search. Verify nullable
+phones, all statuses, loading/empty/error recovery and both roles against a
+confirmed disposable development database. The current placeholder prevents those
+checks; the new receipt link alone does not complete the database-connected journey.
+
+### Automated verification results
+
+Final runs on 29 November 2026 (Asia/Beirut):
+
+| Command | Actual exit code | Result |
+| --- | --- | --- |
+| `npm run lint` | 0 | Passed |
+| `npm run typecheck` | 0 | Passed |
+| `npm test -- --maxWorkers=2` | 0 | 298 tests passed across 22 files, including existing distribution/navigation/auth tests |
+| `npm run build` | 0 | Production build, TypeScript and page generation passed |
+| `npx playwright test --config playwright.registration.config.ts` | 0 | 22 tests passed: coordinator and volunteer, mocked registration responses/local auth |
+
+The four-file focused registration run also passed all 83 tests, and the final
+form-only rerun passed all 15 tests. The first browser run had six test-locator
+failures because an unscoped alert locator also matched Next.js's route announcer;
+the assertion now targets the registration region and the full 22-test rerun passed.
+Reviewed the mobile receipt screenshot: the new navigation action, opaque references
+and pending warning fit without horizontal overflow. Browser artifacts are ignored
+under `build/`. Process permissions were used for Vitest, Next.js and Chrome.
