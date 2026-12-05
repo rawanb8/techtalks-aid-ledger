@@ -13,6 +13,13 @@ const roleLabel = (info: TestInfo) =>
   info.project.name === "volunteer" ? "Volunteer" : "Coordinator";
 
 test.beforeEach(async ({ page, context }, testInfo) => {
+  // Directory reads use synthetic authorized rows, never a hosted beneficiary table.
+  await page.route("**/rest/v1/beneficiaries?**", (route) =>
+    route.fulfill({
+      headers: corsHeaders,
+      json: [],
+    }),
+  );
   if (process.env.AIDLEDGER_REGISTRATION_UI_TEST) {
     const role = roleLabel(testInfo).toLowerCase();
     const response = await page.request.post(`http://127.0.0.1:54329/auth/v1/token?role=${role}`);
@@ -128,6 +135,28 @@ test("mobile navigation opens and closes without leaving the registration page",
 test("registration preserves details on Back and displays the mocked saved result", async ({
   page,
 }, testInfo) => {
+  let saved = false;
+  let reads = 0;
+  await page.route("**/rest/v1/beneficiaries?**", (route) => {
+    reads++;
+    return route.fulfill({
+      headers: corsHeaders,
+      json: saved
+        ? [
+            {
+              id: "d3cf6deb-a027-4017-a28c-85e63faf9ff4",
+              family_name: "Haddad Family",
+              area: "Tripoli",
+              phone: null,
+              status: "active",
+            },
+          ]
+        : [],
+    });
+  });
+  await page.goto(ROUTES.beneficiaries);
+  await expect(page.getByText("No beneficiaries yet")).toBeVisible();
+  const readsBeforeRegistration = reads;
   await page.route("**/functions/v1/register-beneficiary", async (route) => {
     const headers = { ...corsHeaders, "Access-Control-Allow-Methods": "POST, OPTIONS" };
     if (route.request().method() === "OPTIONS") {
@@ -137,6 +166,7 @@ test("registration preserves details on Back and displays the mocked saved resul
     expect(route.request().method()).toBe("POST");
     expect(Boolean(route.request().headers().authorization?.startsWith("Bearer "))).toBe(true);
     expect(route.request().postDataJSON()).toEqual({ family_name: "Haddad", area: "Tripoli" });
+    saved = true;
     await route.fulfill({
       status: 201,
       headers,
@@ -184,6 +214,11 @@ test("registration preserves details on Back and displays the mocked saved resul
   await page.getByRole("link", { name: "View beneficiaries", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${ROUTES.beneficiaries}$`));
   await expect(page.getByRole("heading", { name: "Beneficiaries", exact: true })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search beneficiaries" })).toHaveValue(
+    "d3cf6deb-a027-4017-a28c-85e63faf9ff4",
+  );
+  await expect(page.getByRole("heading", { name: "Haddad Family", exact: true })).toBeVisible();
+  expect(reads).toBeGreaterThan(readsBeforeRegistration);
   await page
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Register household", exact: true })
@@ -196,6 +231,25 @@ test("registration preserves details on Back and displays the mocked saved resul
 for (const failure of [400, 500, "network"] as const) {
   test(`registration preserves details after mocked ${failure} failure`, async ({ page }) => {
     let submissions = 0;
+    // Model a saved household whose acknowledgement was lost. Finding the same
+    // name remains evidence to investigate, not proof of this submission's success.
+    await page.route("**/rest/v1/beneficiaries?**", (route) =>
+      route.fulfill({
+        headers: corsHeaders,
+        json:
+          failure !== 400 && submissions > 0
+            ? [
+                {
+                  id: "aaaaaaaa-0000-4000-8000-000000000004",
+                  family_name: "Synthetic Test Household",
+                  area: "Tripoli",
+                  phone: null,
+                  status: "active",
+                },
+              ]
+            : [],
+      }),
+    );
     await page.route("**/functions/v1/register-beneficiary", async (route) => {
       const headers = { ...corsHeaders, "Access-Control-Allow-Methods": "POST, OPTIONS" };
       if (route.request().method() === "OPTIONS") {
@@ -237,6 +291,18 @@ for (const failure of [400, 500, "network"] as const) {
       await expect(page.getByRole("button", { name: "Back", exact: true })).toBeDisabled();
       await page.getByRole("link", { name: "Check beneficiaries", exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`${ROUTES.beneficiaries}$`));
+      await expect(page.getByRole("searchbox", { name: "Search beneficiaries" })).toHaveValue(
+        "Synthetic Test Household",
+      );
+      await expect(page.getByText(/A similar family name alone does not prove/)).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Synthetic Test Household", exact: true }),
+      ).toBeVisible();
+      await page
+        .getByRole("navigation", { name: "Main navigation" })
+        .getByRole("link", { name: "Register household", exact: true })
+        .click();
+      await expect(submit).toBeDisabled();
     }
     expect(submissions).toBe(1);
   });

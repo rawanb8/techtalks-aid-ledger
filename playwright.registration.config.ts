@@ -5,7 +5,7 @@ process.env.AIDLEDGER_REGISTRATION_UI_TEST = "1";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testMatch: "beneficiary-registration.spec.ts",
+  testMatch: ["beneficiary-registration.spec.ts", "beneficiary-integration.spec.ts"],
   workers: 1,
   timeout: 60000,
   expect: { timeout: 15000 },

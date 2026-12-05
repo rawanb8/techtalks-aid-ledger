@@ -1,0 +1,139 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActionLink } from "../../components/ui/ActionLink";
+import { Alert } from "../../components/ui/Alert";
+import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
+import { Card } from "../../components/ui/Card";
+import { EmptyState } from "../../components/ui/EmptyState";
+import { Input } from "../../components/ui/form/Input";
+import { LoadingState } from "../../components/ui/LoadingState";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { ROUTES } from "../../config/routes";
+import { takeDirectorySearchHint } from "./BeneficiaryDirectoryLink";
+import { readBeneficiaries, searchBeneficiaries, type DirectoryBeneficiary } from "./directory-api";
+
+export function BeneficiaryDirectory() {
+  const [records, setRecords] = useState<DirectoryBeneficiary[]>([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const generation = useRef(0);
+  const cancelReads = useCallback(() => {
+    generation.current++;
+  }, []);
+  const refresh = useCallback(async () => {
+    const current = ++generation.current;
+    setLoading(true);
+    setError(false);
+    setRecords([]);
+    try {
+      const data = await readBeneficiaries();
+      if (current === generation.current) setRecords(data);
+    } catch {
+      if (current === generation.current) setError(true);
+    } finally {
+      if (current === generation.current) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const hint = takeDirectorySearchHint();
+    // A navigation from the retained registration form may supply a new one-use hint.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (hint) setSearch(hint);
+    void refresh();
+    // Also runs when Next restores this page from its Activity navigation cache.
+    return cancelReads;
+  }, [refresh, cancelReads]);
+
+  const matches = searchBeneficiaries(records, search);
+  return (
+    <>
+      <PageHeader
+        title="Beneficiaries"
+        kicker="Household registry"
+        description="Search authorized household records by family name or full beneficiary UUID."
+        actions={
+          <ActionLink href={ROUTES.registerHousehold} arrow>
+            Register beneficiary
+          </ActionLink>
+        }
+      />
+      <div className="mb-5 flex flex-wrap items-end gap-3">
+        <div className="min-w-0 flex-1">
+          <label htmlFor="beneficiary-search" className="mb-2 block text-sm font-semibold">
+            Search beneficiaries
+          </label>
+          <Input
+            id="beneficiary-search"
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Family name or full UUID"
+          />
+        </div>
+        <Button variant="secondary" onClick={() => void refresh()} disabled={loading}>
+          Refresh beneficiaries
+        </Button>
+      </div>
+      <p className="mb-5 text-sm text-ink-muted">
+        A similar family name alone does not prove that a particular registration succeeded. Compare
+        the household details and saved UUID where available before starting another registration.
+      </p>
+      {loading ? (
+        <LoadingState layout="content" />
+      ) : error ? (
+        <Alert tone="danger" title="Could not load beneficiaries">
+          Please refresh and try again.
+        </Alert>
+      ) : records.length === 0 ? (
+        <EmptyState
+          icon="households"
+          title="No beneficiaries yet"
+          description="Registered households will appear here."
+        />
+      ) : matches.length === 0 ? (
+        <EmptyState
+          icon="search"
+          title="No matching beneficiaries"
+          description="Try another family name or the full beneficiary UUID."
+        />
+      ) : (
+        <section aria-label="Beneficiary records" className="grid gap-4 lg:grid-cols-2">
+          {matches.map((record) => (
+            <Card key={record.id} className="min-w-0">
+              <h2 className="mb-2 text-lg font-semibold break-words">{record.family_name}</h2>
+              <Badge
+                tone={
+                  record.status === "active"
+                    ? "success"
+                    : record.status === "duplicate"
+                      ? "warning"
+                      : "neutral"
+                }
+              >
+                {record.status}
+              </Badge>
+              <dl className="mt-3 space-y-2 text-sm">
+                <div>
+                  <dt className="font-semibold">Area</dt>
+                  <dd className="break-words">{record.area}</dd>
+                </div>
+                <div>
+                  <dt className="font-semibold">Phone</dt>
+                  <dd>{record.phone || "Not provided"}</dd>
+                </div>
+                <div>
+                  <dt className="font-semibold">Beneficiary UUID</dt>
+                  <dd className="break-all font-mono">{record.id}</dd>
+                </div>
+              </dl>
+            </Card>
+          ))}
+        </section>
+      )}
+    </>
+  );
+}

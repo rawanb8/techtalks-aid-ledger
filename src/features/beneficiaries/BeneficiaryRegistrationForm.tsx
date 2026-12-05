@@ -3,11 +3,10 @@
 import { ArrowRight, CircleCheck, MapPin, Phone, ShieldCheck, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { ActionLink } from "../../components/ui/ActionLink";
 import { LoadingState } from "../../components/ui/LoadingState";
-import { ROUTES } from "../../config/routes";
 import type { BeneficiaryRegistrationData } from "../../types/beneficiary-registration";
 import { registerBeneficiary } from "./registration-api";
+import { BeneficiaryDirectoryLink } from "./BeneficiaryDirectoryLink";
 import {
   AREA_LIMIT,
   countAreaCharacters,
@@ -385,9 +384,9 @@ export function BeneficiaryRegistrationForm() {
                 )}
               </div>
               <div className="mt-4 flex flex-wrap justify-end gap-2">
-                <ActionLink href={ROUTES.beneficiaries} variant="secondary">
+                <BeneficiaryDirectoryLink search={receipt.id}>
                   View beneficiaries
-                </ActionLink>
+                </BeneficiaryDirectoryLink>
                 <button
                   type="button"
                   onClick={startAnotherRegistration}
@@ -463,9 +462,9 @@ export function BeneficiaryRegistrationForm() {
           </div>
           {outcomeUnknown && (
             <div className="px-5 pb-5 sm:px-6">
-              <ActionLink href={ROUTES.beneficiaries} variant="secondary">
+              <BeneficiaryDirectoryLink search={fields.family_name}>
                 Check beneficiaries
-              </ActionLink>
+              </BeneficiaryDirectoryLink>
             </div>
           )}
         </section>
