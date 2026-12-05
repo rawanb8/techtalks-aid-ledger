@@ -11,6 +11,7 @@ import { getActiveNavItem } from "../navigation";
 import { createSupabaseServerClient } from "../supabase/server";
 
 interface StaffSession {
+  userId: string;
   role: UserRole;
   user: SessionUser;
 }
@@ -40,6 +41,7 @@ export async function readStaffSession(
     }
 
     return {
+      userId: auth.user.id,
       role: profile.role,
       user: { name: profile.full_name, email: auth.user.email },
     };
