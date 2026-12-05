@@ -21,7 +21,7 @@ type SubmitProps =
   | { onConfirm: (ids: string[]) => void; submitAssignments?: never }
   | { onConfirm?: never; submitAssignments: SubmitAssignments };
 type DataProps =
-  | { mode?: "preview"; beneficiaries?: readonly DemoBeneficiary[] }
+  | { mode?: "preview"; beneficiaries?: readonly DemoBeneficiary[]; onRefresh?: never }
   | {
       mode: "authoritative";
       beneficiaries: readonly DemoBeneficiary[];
@@ -39,13 +39,15 @@ function hasAuthoritativeData(
 export function BeneficiaryAssignment(props: BeneficiaryAssignmentProps) {
   const { round, assignedIds, beneficiaries, onConfirm, submitAssignments, onCancel } = props;
   const mode = props.mode ?? "preview";
-  const membershipIds = hasAuthoritativeData(props) ? props.membershipIds : [];
+  const membershipIds = useMemo(
+    () => (hasAuthoritativeData(props) ? props.membershipIds : []),
+    [props],
+  );
   const membershipComplete = hasAuthoritativeData(props) && props.membershipComplete;
-  const candidates = beneficiaries ?? (mode === "preview" ? MOCK_BENEFICIARIES : []);
-  const completeAssignedIds =
-    mode === "authoritative" && membershipComplete
-      ? [...assignedIds, ...membershipIds]
-      : assignedIds;
+  const candidates = useMemo(
+    () => beneficiaries ?? (mode === "preview" ? MOCK_BENEFICIARIES : []),
+    [beneficiaries, mode],
+  );
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const onAccepted = (accepted: ReadonlySet<string>) => {
     setSelectedIds((current) => new Set([...current].filter((id) => !accepted.has(id))));
@@ -53,8 +55,12 @@ export function BeneficiaryAssignment(props: BeneficiaryAssignmentProps) {
   };
   const submission = useAssignmentSubmission(submitAssignments, onAccepted);
   const unavailableIds = useMemo(
-    () => [...completeAssignedIds, ...submission.confirmedIds],
-    [completeAssignedIds, submission.confirmedIds],
+    () => [
+      ...assignedIds,
+      ...(mode === "authoritative" && membershipComplete ? membershipIds : []),
+      ...submission.confirmedIds,
+    ],
+    [assignedIds, membershipComplete, membershipIds, mode, submission.confirmedIds],
   );
   const [step, setStep] = useState<"select" | "review">("select");
   const root = useRef<HTMLDivElement>(null);

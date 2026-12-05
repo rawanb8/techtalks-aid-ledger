@@ -72,6 +72,72 @@ it("authoritative mode excludes all explicitly reported memberships", () => {
   expect(screen.getByRole("checkbox", { name: "Harbor household" })).toBeEnabled();
 });
 
+it("refreshes authoritative reads only after confirmed assignment", async () => {
+  const onRefresh = vi.fn();
+  const submitAssignments = vi.fn<SubmitAssignments>().mockResolvedValue({
+    status: "confirmed",
+    acceptedIds: ["a"],
+  });
+  render(
+    <BeneficiaryAssignment
+      round={round}
+      assignedIds={[]}
+      beneficiaries={beneficiaries}
+      membershipIds={[]}
+      membershipComplete
+      mode="authoritative"
+      onRefresh={onRefresh}
+      onCancel={() => undefined}
+      submitAssignments={submitAssignments}
+    />,
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: "Lantern household" }));
+  fireEvent.click(screen.getByRole("button", { name: "Review assignments" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm assignments" }));
+  await screen.findByText(/1 household assignments confirmed/);
+  expect(onRefresh).toHaveBeenCalledOnce();
+});
+
+it("does not refresh after rejected or unknown assignment outcomes", async () => {
+  const onRefresh = vi.fn();
+  const submitAssignments = vi
+    .fn<SubmitAssignments>()
+    .mockResolvedValueOnce({ status: "rejected", code: "FORBIDDEN" })
+    .mockResolvedValueOnce({ status: "unknown" });
+  const { rerender } = render(
+    <BeneficiaryAssignment
+      round={round}
+      assignedIds={[]}
+      beneficiaries={beneficiaries}
+      membershipIds={[]}
+      membershipComplete
+      mode="authoritative"
+      onRefresh={onRefresh}
+      onCancel={() => undefined}
+      submitAssignments={submitAssignments}
+    />,
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: "Lantern household" }));
+  fireEvent.click(screen.getByRole("button", { name: "Review assignments" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm assignments" }));
+  await screen.findByRole("alert");
+  expect(onRefresh).not.toHaveBeenCalled();
+  rerender(
+    <BeneficiaryAssignment
+      round={round}
+      assignedIds={[]}
+      beneficiaries={beneficiaries}
+      membershipIds={[]}
+      membershipComplete
+      mode="authoritative"
+      onRefresh={onRefresh}
+      onCancel={() => undefined}
+      submitAssignments={submitAssignments}
+    />,
+  );
+  expect(onRefresh).not.toHaveBeenCalled();
+});
+
 function review(submitAssignments: SubmitAssignments) {
   render(
     <BeneficiaryAssignment
@@ -141,11 +207,7 @@ it("prevents repeated submissions and confirms the entire batch", async () => {
 
   expect(screen.getByText(/2 household assignments confirmed/)).toBeVisible();
 
-  expect(
-    screen.queryByRole("region", {
-      name: "Selected household list",
-    }),
-  )?.not.toBeVisible;
+  expect(screen.queryByRole("region", { name: "Selected household list" })).toBeNull();
 
   expect(submit).toHaveBeenCalledWith(["a", "b"]);
   expect(confirm).toBeDisabled();
