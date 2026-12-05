@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../../components/ui/Button";
@@ -7,34 +7,47 @@ import { assignmentUnavailableReason, canAssignBeneficiaries } from "../assignme
 import { ASSIGNMENT_READ_ONLY_NOTICE, formatDistributionDate } from "../content";
 import { MOCK_BENEFICIARIES } from "../mock-beneficiaries";
 import type { DemoBeneficiary, DistributionRoundPreview } from "../types";
+import { useAssignmentSubmission, type SubmitAssignments } from "../assignment-submission";
 import { AssignmentReview } from "./AssignmentReview";
 import { HouseholdPicker } from "./HouseholdPicker";
 
-interface BeneficiaryAssignmentProps {
+type BeneficiaryAssignmentProps = {
   round: DistributionRoundPreview;
   assignedIds: readonly string[];
   beneficiaries?: readonly DemoBeneficiary[];
-  onConfirm: (ids: string[]) => void;
+
   onCancel: () => void;
-}
+} & (
+  | { onConfirm: (ids: string[]) => void; submitAssignments?: never }
+  | { onConfirm?: never; submitAssignments: SubmitAssignments }
+);
 export function BeneficiaryAssignment({
   round,
   assignedIds,
   beneficiaries = MOCK_BENEFICIARIES,
   onConfirm,
+  submitAssignments,
   onCancel,
 }: BeneficiaryAssignmentProps) {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const onAccepted = (accepted: ReadonlySet<string>) => {
+    setSelectedIds((current) => new Set([...current].filter((id) => !accepted.has(id))));
+  };
+  const submission = useAssignmentSubmission(submitAssignments, onAccepted);
+  const unavailableIds = useMemo(
+    () => [...assignedIds, ...submission.confirmedIds],
+    [assignedIds, submission.confirmedIds],
+  );
   const [step, setStep] = useState<"select" | "review">("select");
   const root = useRef<HTMLDivElement>(null);
   const previousStep = useRef(step);
   const editable = canAssignBeneficiaries(round.status);
   const selected = useMemo(() => {
-    const assigned = new Set(assignedIds);
+    const assigned = new Set(unavailableIds);
     return beneficiaries.filter(
       (record) => selectedIds.has(record.id) && !assignmentUnavailableReason(record, assigned),
     );
-  }, [beneficiaries, selectedIds, assignedIds]);
+  }, [beneficiaries, selectedIds, unavailableIds]);
   useEffect(() => {
     const heading = root.current?.querySelector("h1");
     if (step === "review" || previousStep.current === step) {
@@ -50,6 +63,7 @@ export function BeneficiaryAssignment({
     previousStep.current = step;
   }, [step]);
   function remove(id: string) {
+    submission.editSelection();
     setSelectedIds((previous) => new Set([...previous].filter((value) => value !== id)));
   }
   return (
@@ -66,11 +80,20 @@ export function BeneficiaryAssignment({
         <AssignmentReview
           round={round}
           selected={selected}
-          onBack={() => setStep("select")}
+          feedback={submission.feedback}
+          onBack={() => {
+            submission.editSelection();
+            setStep("select");
+          }}
           onRemove={remove}
           onConfirm={() => {
             if (editable && selected.length) {
-              onConfirm(selected.map((record) => record.id));
+              const ids = selected.map((record) => record.id);
+              if (submitAssignments) {
+                void submission.submit(ids);
+                return;
+              }
+              onConfirm?.(ids);
               setSelectedIds(new Set());
               setStep("select");
             }
@@ -92,7 +115,7 @@ export function BeneficiaryAssignment({
           />
           <HouseholdPicker
             beneficiaries={beneficiaries}
-            assignedIds={assignedIds}
+            assignedIds={unavailableIds}
             selectedIds={selectedIds}
             onSelectionChange={setSelectedIds}
             actions={

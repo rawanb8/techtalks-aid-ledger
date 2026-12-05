@@ -8,9 +8,11 @@ import { AssignmentPagination } from "./AssignmentPagination";
 export function SelectedHouseholds({
   records,
   onRemove,
+  disabled = false,
 }: {
   records: readonly DemoBeneficiary[];
   onRemove: (id: string) => void;
+  disabled?: boolean;
 }) {
   const [page, setPage] = useState(1);
   const region = useRef<HTMLElement>(null);
@@ -35,6 +37,7 @@ export function SelectedHouseholds({
                 </p>
               </div>
               <Button
+                disabled={disabled}
                 size="sm"
                 variant="ghost"
                 aria-label={`Remove ${record.family_name} (${record.id})`}

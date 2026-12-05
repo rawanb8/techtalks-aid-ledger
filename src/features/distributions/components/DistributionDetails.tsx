@@ -1,4 +1,4 @@
-﻿import { ActionLink } from "../../../components/ui/ActionLink";
+import { ActionLink } from "../../../components/ui/ActionLink";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { assignmentHref } from "../../../config/routes";
 import { canAssignBeneficiaries } from "../assignment-preview";
@@ -18,7 +18,7 @@ export function DistributionDetails({
       <PageHeader
         title={round.name}
         description={formatDistributionDate(round.distribution_date)}
-        className="mb-6 [&>div]:min-w-0 [&_h1]:text-3xl [&_h1]:break-words"
+        className="mb-6 [&>div]:min-w-0 [&_h1]:text-3xl [&_h1]:[overflow-wrap:anywhere]"
         actions={<DistributionStatus status={round.status} />}
       />
       <dl className="grid grid-cols-3 gap-3 border-y border-line py-5">
