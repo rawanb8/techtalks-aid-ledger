@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Locator } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { ROUTES, assignmentHref, distributionHref } from "../../src/config/routes";
 
 test.skip(
@@ -6,7 +6,10 @@ test.skip(
   "Run with playwright.distributions.config.ts and the local auth fixture.",
 );
 
-async function openModule(page: Page, name: "Dashboard" | "Distributions" | "Duplicate Reviews") {
+const storedRoundId = "40000000-0000-4000-8000-000000000001";
+const storedRoundName = "Stored coastal relief";
+
+async function openModule(page: Page, name: "Dashboard" | "Distributions") {
   if (await page.getByRole("button", { name: "Toggle navigation" }).isVisible()) {
     const viewport = page.viewportSize();
     if (viewport && viewport.width < 1024)
@@ -20,7 +23,6 @@ async function openModule(page: Page, name: "Dashboard" | "Distributions" | "Dup
   const href = {
     Dashboard: ROUTES.dashboard,
     Distributions: ROUTES.distributions,
-    "Duplicate Reviews": ROUTES.duplicates,
   }[name];
   await expect(page).toHaveURL(new RegExp(`${href}$`));
 }
@@ -57,42 +59,6 @@ async function fits(page: Page) {
     .toBe(true);
 }
 
-async function unobscured(control: Locator) {
-  await expect
-    .poll(() =>
-      control.evaluate((element) => {
-        const box = element.getBoundingClientRect();
-        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-        return hit === element || (hit !== null && element.contains(hit));
-      }),
-    )
-    .toBe(true);
-}
-async function stressHouseholdLabel(page: Page, label: Locator, width: number) {
-  // Layout-only stress fixture; restore text before interacting with React state.
-  // Actual long-name selection/confirmation is covered with injected unit fixtures.
-  const original = await label.textContent();
-  try {
-    await label.evaluate(
-      (element, value) => {
-        element.textContent = value;
-      },
-      `Household${"x".repeat(140)}`,
-    );
-    await fits(page);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: `build/distributions-${width}-long-household.png`,
-      fullPage: true,
-      caret: "initial",
-    });
-  } finally {
-    await label.evaluate((element, value) => {
-      element.textContent = value;
-    }, original);
-  }
-}
-
 test.beforeEach(async ({ page, context }) => {
   // Seed a test session. The real proxy and every server page still verify it
   // against the loopback upstream. Sign-in itself has separate auth coverage.
@@ -113,11 +79,13 @@ test.beforeEach(async ({ page, context }) => {
 });
 
 for (const width of [360, 390, 768, 1024, 1440]) {
-  test(`protected creation and responsive assignment layout at ${width}px`, async ({ page }) => {
+  test(`protected creation and responsive authoritative details at ${width}px`, async ({
+    page,
+  }) => {
     const longRoundName = `Updated${width}${"x".repeat(130)}`;
     await page.setViewportSize({ width, height: 1000 });
     await fits(page);
-    await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
+    await page.goto(ROUTES.newDistribution);
     await expect(
       page
         .getByRole("navigation", { name: "Breadcrumb" })
@@ -150,30 +118,18 @@ for (const width of [360, 390, 768, 1024, 1440]) {
     await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toHaveValue("");
 
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
-    await page.getByRole("link", { name: "Emergency Family Assistance", exact: true }).click();
-    await page.getByRole("link", { name: "Assign beneficiaries", exact: true }).click();
-    await page.getByRole("searchbox", { name: "Search households" }).fill("HH-0001");
-    await page.getByRole("checkbox", { name: "Lantern household", exact: true }).check();
-    await page.getByRole("button", { name: "Clear search" }).click();
-    const rows = page.getByRole("list", { name: "Household results" });
-    await rows.getByRole("listitem").last().scrollIntoViewIfNeeded();
-    const firstEligible = rows.locator('input[type="checkbox"]:enabled').first();
-    await firstEligible.focus();
-    await unobscured(firstEligible);
-    const topbar = await page
-      .getByRole("button", { name: "Toggle navigation" })
-      .locator("..")
-      .boundingBox();
-    const toolbar = await page
-      .getByRole("complementary", { name: "Selection summary" })
-      .boundingBox();
-    expect(toolbar!.y).toBeGreaterThanOrEqual(topbar!.y + topbar!.height - 1);
-    await stressHouseholdLabel(page, rows.locator("label").first(), width);
+    const storedRound = page.getByRole("link", { name: storedRoundName, exact: true });
+    await expect(storedRound).toHaveAttribute("href", distributionHref(storedRoundId));
+    await fits(page);
+    await storedRound.click();
+    await expect(page.getByRole("heading", { name: storedRoundName, exact: true })).toBeVisible();
+    await expect(page.getByText("Stored household 01", { exact: true })).toBeVisible();
+    await fits(page);
   });
 }
 
 test("protected creation keeps the draft after an API-05 rejection", async ({ page }) => {
-  await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
+  await page.goto(ROUTES.newDistribution);
   await roundDetails(page, "Rejected protected plan");
   expect((await submitCreation(page, "Create empty round")).status()).toBe(400);
   await expect(
@@ -190,7 +146,7 @@ test("protected creation keeps the draft after an API-05 rejection", async ({ pa
 test("a rejected retry cannot unlock a fresh creation after an unknown response", async ({
   page,
 }) => {
-  await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
+  await page.goto(ROUTES.newDistribution);
   await roundDetails(page, "Recover protected plan");
   const first = await submitCreation(page, "Create empty round");
   expect(first.status()).toBe(503);
@@ -211,67 +167,52 @@ test("a rejected retry cannot unlock a fresh creation after an unknown response"
   await expect(page).toHaveURL(/\/distributions\/new$/);
 });
 
-test("sidebar regression, browser history, drafts, assignment and pickup history", async ({
+test("stored detail navigation preserves whole-round counts and gates assignment writes", async ({
   page,
 }) => {
-  await page.getByRole("link", { name: "Emergency Family Assistance" }).click();
-  await expect(page).toHaveURL(new RegExp(`${distributionHref("demo-round-2")}$`));
-  const roundHref = new URL(page.url()).pathname;
+  await page.getByRole("link", { name: storedRoundName }).click();
+  await expect(page).toHaveURL(new RegExp(distributionHref(storedRoundId) + "$"));
   const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
   await expect(crumbs.getByText("Round details", { exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  await page.getByRole("link", { name: "Assign beneficiaries" }).click();
-  await expect(crumbs.getByRole("link", { name: "Round details" })).toHaveAttribute(
-    "href",
-    roundHref,
-  );
-  await expect(crumbs.getByText("Assign beneficiaries", { exact: true })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  await crumbs.getByRole("link", { name: "Round details" }).click();
-  await expect(page).toHaveURL(new RegExp(`${roundHref}$`));
-  await page.getByRole("link", { name: "Assign beneficiaries" }).click();
-  await page.getByRole("searchbox", { name: "Search households" }).fill("HH-0001");
-  await page.getByRole("checkbox", { name: "Lantern household", exact: true }).check();
-  await page.getByRole("button", { name: "Review assignments" }).click();
-  await page.getByRole("button", { name: "Confirm assignments" }).click();
-  await count(page, "Assigned households", 41);
-  await count(page, "Completed pickups", 26);
-  await count(page, "Pending pickups", 15);
-  await page.getByRole("link", { name: "Assign beneficiaries" }).click();
-  await openModule(page, "Dashboard");
-  await openModule(page, "Duplicate Reviews");
-  await expect(page.getByRole("heading", { name: "Duplicate Reviews", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Assign beneficiaries" })).toHaveCount(0);
+  await count(page, "Assigned households", 27);
+  await count(page, "Completed pickups", 2);
+  await count(page, "Pending pickups", 25);
+  const pagination = page.getByRole("navigation", {
+    name: "Stored household assignments pagination",
+  });
+  await pagination.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByText("Stored household 27", { exact: true })).toBeVisible();
+  await expect(page.getByText("Stored household 01", { exact: true })).toHaveCount(0);
+  await count(page, "Assigned households", 27);
+  await count(page, "Completed pickups", 2);
+  await count(page, "Pending pickups", 25);
+  await page.goBack();
+  await expect(page.getByRole("link", { name: storedRoundName })).toBeVisible();
+  await page.goForward();
+  await count(page, "Assigned households", 27);
+  await page.goto(assignmentHref(storedRoundId));
+  await expect(page.getByRole("heading", { name: "Assignment unavailable" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search households" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to distributions" }).click();
+  await expect(page.getByRole("link", { name: storedRoundName })).toBeVisible();
+});
+
+test("a protected draft survives client navigation and browser back", async ({ page }) => {
+  await page.goto(ROUTES.newDistribution);
+  await roundDetails(page, "Resumable plan");
   await openModule(page, "Distributions");
   await expect(page).toHaveURL(/\/distributions$/);
-  await expect(
-    page.getByRole("link", { name: "Create distribution round", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Emergency Family Assistance" }).click();
-  await count(page, "Assigned households", 41);
+  await expect(page.getByRole("link", { name: "Resumable plan", exact: true })).toHaveCount(0);
   await page.goBack();
-  await expect(
-    page.getByRole("heading", { name: "Distributions", exact: true, level: 1 }),
-  ).toBeVisible();
-  await page.goForward();
-  await count(page, "Assigned households", 41);
-  await page.getByRole("link", { name: "Back to distributions" }).click();
-  await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
-  await roundDetails(page, "Resumable plan");
-  await openModule(page, "Dashboard");
-  await openModule(page, "Duplicate Reviews");
-  await openModule(page, "Distributions");
-  await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
   await expect(page.getByRole("button", { name: "Create empty round" })).toBeVisible();
   await page.getByRole("button", { name: "Edit round details" }).click();
   await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toHaveValue(
     "Resumable plan",
   );
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Resumable plan", exact: true })).toHaveCount(0);
 });
 
 for (const role of ["coordinator", "volunteer"] as const) {
@@ -316,6 +257,11 @@ for (const role of ["coordinator", "volunteer"] as const) {
       ] as const) {
         await nav.getByRole("link", { name: label, exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`${href}$`));
+        if (href === ROUTES.duplicates) {
+          await expect(
+            page.getByRole("heading", { name: "Duplicate Reviews", exact: true }),
+          ).toBeVisible();
+        }
         await expect(nav.getByRole("link", { name: label, exact: true })).toHaveAttribute(
           "aria-current",
           "page",
@@ -326,8 +272,8 @@ for (const role of ["coordinator", "volunteer"] as const) {
         ROUTES.duplicates,
         ROUTES.distributions,
         ROUTES.newDistribution,
-        distributionHref("demo-round-1"),
-        assignmentHref("demo-round-1"),
+        distributionHref(storedRoundId),
+        assignmentHref(storedRoundId),
         ROUTES.reports,
       ]) {
         await page.goto(href);
@@ -394,7 +340,7 @@ for (const role of ["coordinator", "volunteer"] as const) {
     for (const href of [
       ROUTES.dashboard,
       ROUTES.registerHousehold,
-      assignmentHref("demo-round-1"),
+      assignmentHref(storedRoundId),
     ]) {
       await page.goto(href);
       await expect(page).toHaveURL(new RegExp(`${ROUTES.login}$`));
@@ -403,10 +349,8 @@ for (const role of ["coordinator", "volunteer"] as const) {
   });
 }
 
-test("keyboard planning validates required details and keeps selection operable", async ({
-  page,
-}) => {
-  await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
+test("keyboard planning validates required details and opens a stored round", async ({ page }) => {
+  await page.goto(ROUTES.newDistribution);
   await page.getByRole("button", { name: "Review distribution" }).click();
   const name = page.getByRole("textbox", { name: "Round name", exact: true });
   await expect(name).toBeFocused();
@@ -424,78 +368,98 @@ test("keyboard planning validates required details and keeps selection operable"
   await expect(page).toHaveURL(/\/distributions$/);
   await expect(page.getByRole("link", { name: "Keyboard plan", exact: true })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Emergency Family Assistance", exact: true }).click();
-  await page.getByRole("link", { name: "Assign beneficiaries", exact: true }).click();
-  const search = page.getByRole("searchbox", { name: "Search households" });
-  await search.focus();
-  await page.keyboard.type("HH-0001");
-  const checkbox = page.getByRole("checkbox", { name: "Lantern household", exact: true });
-  await checkbox.focus();
-  await page.keyboard.press("Space");
-  await expect(checkbox).toBeChecked();
-  await page.getByRole("button", { name: "Review assignments", exact: true }).focus();
+  await page.getByRole("link", { name: storedRoundName }).focus();
   await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("button", { name: "Confirm assignments", exact: true }),
-  ).toBeEnabled();
+  await expect(page.getByRole("heading", { name: storedRoundName })).toBeVisible();
+});
+
+test("authoritative list shows a loading state and retries a failed request", async ({ page }) => {
+  await openModule(page, "Dashboard");
+  let releaseRequest!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    releaseRequest = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/rest/v1/distribution_rounds",
+    async (route) => {
+      await pending;
+      await route.fulfill({
+        status: 400,
+        headers: { "Access-Control-Allow-Origin": "http://localhost:3100" },
+        json: { message: "Fixture read failure" },
+      });
+    },
+  );
+  try {
+    await openModule(page, "Distributions");
+    await expect(page.getByRole("status").filter({ hasText: "Loading..." })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+    await expect(page.getByRole("link", { name: storedRoundName })).toHaveCount(0);
+  } finally {
+    releaseRequest();
+  }
+  await expect(page.getByText("Distribution data could not be loaded. Try again.")).toBeVisible();
+  await page.unrouteAll({ behavior: "wait" });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("link", { name: storedRoundName })).toBeVisible();
+});
+
+test("invalid and missing stored IDs return to the authoritative list", async ({ page }) => {
+  for (const [id, message] of [
+    ["demo-round-2", "This distribution link is invalid."],
+    ["40000000-0000-4000-8000-000000000099", "Round not available"],
+  ]) {
+    await page.goto(distributionHref(id));
+    await expect(page.getByText(message, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to distributions" }).click();
+    await expect(page.getByRole("link", { name: storedRoundName })).toBeVisible();
+  }
+});
+
+test("authoritative list filters, sorts and pages stored rounds", async ({ page }) => {
+  const search = page.getByRole("searchbox", { name: "Search rounds" });
+  const pagination = page.getByRole("navigation", { name: "Distribution rounds pagination" });
+  await expect(pagination.getByRole("status")).toHaveText(/of 17 rounds/);
+  await expect(page.locator(`a[href="${ROUTES.newDistribution}"]`)).toHaveCount(0);
+  await pagination.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("link", { name: "Stored supply round 16" })).toBeVisible();
+  await expect(page.getByRole("link", { name: storedRoundName })).toHaveCount(0);
+  await expect(pagination.getByText("Page 2 of 2")).toBeVisible();
+  await page.getByRole("combobox", { name: "Status", exact: true }).selectOption("active");
+  await expect(page.getByRole("link", { name: storedRoundName })).toBeVisible();
+  await expect(pagination.getByRole("status")).toHaveText(/of 1 rounds?/);
+  await search.fill("No such distribution");
+  await expect(page.getByText("No rounds match", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(pagination.getByRole("status")).toHaveText(/of 17 rounds/);
+  await page.getByRole("combobox", { name: "Sort rounds" }).selectOption("date-asc");
+  await expect(page.getByRole("link", { name: "Stored supply round 16" })).toBeVisible();
+  await expect(page.getByRole("link", { name: storedRoundName })).toHaveCount(0);
 });
 
 test("navigation remains available while a distribution page is loading", async ({ page }) => {
   await page.request.post("http://127.0.0.1:54329/__test__/pause-page-auth");
+
   try {
     const transition = page
-      .getByRole("link", { name: "Create distribution round", exact: true })
+      .getByRole("link", { name: "Stored coastal relief", exact: true })
       .click();
+
     await expect(page.getByRole("status").filter({ hasText: "Loading..." })).toBeVisible();
+
     await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+
     await expect(page.getByRole("button", { name: "Toggle navigation" })).toBeEnabled();
+
     await page.request.post("http://127.0.0.1:54329/__test__/resume-page-auth");
+
     await transition;
-    await expect(page.getByRole("form", { name: "Round details" })).toBeVisible();
+
+    await expect(
+      page.getByRole("heading", { name: "Stored coastal relief", exact: true }),
+    ).toBeVisible();
   } finally {
     await page.request.post("http://127.0.0.1:54329/__test__/resume-page-auth");
   }
-});
-
-test("unavailable IDs and empty search, eligibility and review states offer recovery", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  for (const path of ["/distributions/unavailable", "/distributions/unavailable/assign"]) {
-    await page.goto(path);
-    await expect(page.getByRole("heading", { name: "Round not available" })).toBeFocused();
-    await page.getByRole("link", { name: "Back to distributions" }).click();
-    await expect(page).toHaveURL(/\/distributions$/);
-  }
-  await page.getByRole("searchbox", { name: "Search rounds" }).fill("No such distribution");
-  await expect(page.getByText("No rounds match", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Clear filters" }).click();
-  await page.getByRole("link", { name: "Emergency Family Assistance", exact: true }).click();
-  await page.getByRole("link", { name: "Assign beneficiaries", exact: true }).click();
-  const search = page.getByRole("searchbox", { name: "Search households" });
-  await search.fill("No such household");
-  await expect(page.getByText("No households match", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Show all households" }).click();
-  await search.fill("HH-0004");
-  await expect(
-    page.getByRole("status").filter({ hasText: "No eligible households in these results." }),
-  ).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "Cloud household", exact: true })).toBeDisabled();
-  await expect(
-    page.getByRole("button", { name: /Select all eligible matching results/ }),
-  ).toBeDisabled();
-  await search.fill("HH-0001");
-  await page.getByRole("checkbox", { name: "Lantern household", exact: true }).check();
-  await page.getByRole("button", { name: "Review assignments", exact: true }).click();
-  await page.getByRole("button", { name: /^Remove Lantern household/ }).click();
-  await expect(page.getByRole("status")).toHaveText(
-    "No households selected. Return to selection to choose households.",
-  );
-  await expect(page.getByRole("button", { name: "Confirm assignments" })).toBeDisabled();
-  await page.getByRole("button", { name: "Back to selection" }).click();
-  await expect(search).toBeFocused();
-  await page.getByRole("button", { name: "Back to round", exact: true }).click();
-  await count(page, "Assigned households", 40);
-  await count(page, "Completed pickups", 26);
-  await fits(page);
 });
