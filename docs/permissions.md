@@ -6,6 +6,10 @@ rechecks trusted coordinator authorization. See [creation security and deploymen
 verification](AID-128-creation.md). This is implemented code, not hosted verification.
 
 How AidLedger enforces the TDD 6.2 permission matrix in the database.
+
+AID-129 adds service-role-only `assign_round_households` and the coordinator-guarded
+SECURITY INVOKER read projection `distribution_assignment_candidates`. Browser
+table writes remain denied. See [assignment security and verification](AID-129-assignment.md).
 Migration: `supabase/migrations/20261128000100_backend_permissions.sql`.
 Tests: `supabase/tests/001_permissions.test.sql` (30 checks).
 

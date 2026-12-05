@@ -1,7 +1,7 @@
 ﻿import type { Metadata } from "next";
 import { requireRouteAccess } from "@/src/lib/auth/server";
 import { ROUTES } from "@/src/config/routes";
-import { AuthoritativeDistributionDetails } from "@/src/features/distributions/components/AuthoritativeDistributionDetails";
+import { StoredDistributionDetails } from "@/src/features/distributions/components/StoredDistributionDetails";
 import { CreationNotice } from "@/src/features/distributions/components/CreationNotice";
 
 export const instant = false;
@@ -16,7 +16,7 @@ export default async function DistributionDetailsPage({
   return (
     <>
       <CreationNotice />
-      <AuthoritativeDistributionDetails roundId={roundId} />
+      <StoredDistributionDetails roundId={roundId} />
     </>
   );
 }

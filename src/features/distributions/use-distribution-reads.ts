@@ -19,8 +19,8 @@ type ReadState<T> =
 
 type ReadResult<T> = ReadState<T> & { retry: () => void; refresh: () => void };
 
-function useDistributionRead<T>(
-  adapter: DistributionReadAdapter,
+export function useDistributionRead<T>(
+  adapter: Pick<DistributionReadAdapter, "subscribeToSession">,
   load: (signal: AbortSignal) => Promise<ReadState<T>>,
 ): ReadResult<T> {
   const [authAttempt, setAuthAttempt] = useState(0);

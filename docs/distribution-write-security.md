@@ -3,10 +3,15 @@
 **AID-128 implementation:** Creation-specific SQL, Edge Function and browser retry
 handling are now implemented in this checkout. See [AID-128 delivery notes](AID-128-creation.md)
 for actual scope, verification and unresolved shared throttling / live picker
-dependencies. Assignment/removal SQL below remains reference-only; no deployment
+dependencies. Removal SQL below remains reference-only; no deployment
 or completed runtime acceptance is implied by this update.
 
 **Status:** Decision-ready revision of PR #20; joint Rawan/Yasmine approval pending. Reference SQL and tests are not deployed or runtime-verified. Once approved, this document supersedes conflicting write proposals in AID-111 and TDD API-05/08. It does not alter the existing PRD or claim that the shared TDD has already been updated.
+
+**AID-129 implementation:** API-08 assignment, its protected RPC and live existing-round
+picker are now implemented. Removal still requires a separate scoped follow-up.
+See [assignment implementation and verification](AID-129-assignment.md); code in
+this checkout is not evidence of a Supabase deployment or hosted verification.
 
 **Sources:** [PR #20](https://github.com/rawanb8/techtalks-aid-ledger/pull/20) at `dabc24dfcd46aa2138aa317120a31629966bffde`, [AID-111 frontend contract](distribution-backend-contract.md), [AID-72 permissions](permissions.md), [AID-127](https://rawanb248-1795022062951.atlassian.net/browse/AID-127), [AID-139](https://rawanb248-1795022062951.atlassian.net/browse/AID-139), PRD R3/BR-01/02 and TDD §§4.1–4.3, 5.1, 6, 7 and 8. The original sketch reported 25 pgTAP passes and four concurrency experiments; those results do not verify this revision.
 

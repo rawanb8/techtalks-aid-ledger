@@ -7,6 +7,7 @@ import {
   type CreationErrorCode,
   type CreateDistributionResponse,
 } from "../_shared/distribution-creation.ts";
+import { readDistributionBody } from "../_shared/distribution-http.ts";
 
 export interface CreationDependencies {
   verifyUser(
@@ -144,37 +145,10 @@ export function createDistributionHandler(deps: CreationDependencies) {
         req.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json"
       )
         return fail(400, "INVALID_INPUT");
-      const cap = 64 * 1024;
-      if (Number(req.headers.get("Content-Length")) > cap) return fail(413, "PAYLOAD_TOO_LARGE");
-      // Bound bytes while streaming, including requests without Content-Length.
-      const reader = req.body?.getReader();
-      let size = 0,
-        raw = "";
-      const decoder = new TextDecoder("utf-8", { fatal: true });
-      try {
-        if (reader) {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            size += value.byteLength;
-            if (size > cap) {
-              await reader.cancel();
-              return fail(413, "PAYLOAD_TOO_LARGE");
-            }
-            raw += decoder.decode(value, { stream: true });
-          }
-        }
-        raw += decoder.decode();
-      } catch {
-        return fail(400, "INVALID_INPUT");
-      }
-      let body: unknown;
-      try {
-        body = JSON.parse(raw);
-      } catch {
-        return fail(400, "INVALID_INPUT");
-      }
-      const input = parseCreationInput(body);
+      const body = await readDistributionBody(req);
+      if (!body.valid)
+        return fail(body.status, body.status === 413 ? "PAYLOAD_TOO_LARGE" : "INVALID_INPUT");
+      const input = parseCreationInput(body.body);
       if (!input) return fail(400, "INVALID_INPUT");
       const result = await deps.create({
         p_name: input.name,

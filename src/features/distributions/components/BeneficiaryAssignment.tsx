@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Alert } from "../../../components/ui/Alert";
 import { Button } from "../../../components/ui/Button";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { assignmentUnavailableReason, canAssignBeneficiaries } from "../assignment-preview";
@@ -15,6 +16,12 @@ type BeneficiaryAssignmentProps = {
   round: DistributionRoundPreview;
   assignedIds: readonly string[];
   beneficiaries?: readonly DemoBeneficiary[];
+  renderPicker?: (props: {
+    selectedIds: ReadonlySet<string>;
+    onSelectionChange: (ids: ReadonlySet<string>) => void;
+    actions: ReactNode;
+  }) => ReactNode;
+  onReconcile?: (ids: readonly string[]) => Promise<{ assignedIds: string[] }>;
 
   onCancel: () => void;
 } & (
@@ -28,7 +35,12 @@ export function BeneficiaryAssignment({
   onConfirm,
   submitAssignments,
   onCancel,
+  renderPicker,
+  onReconcile,
 }: BeneficiaryAssignmentProps) {
+  const [reconciling, setReconciling] = useState(false);
+  const [reconciliationError, setReconciliationError] = useState(false);
+  const reconcileLock = useRef(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const onAccepted = (accepted: ReadonlySet<string>) => {
     setSelectedIds((current) => new Set([...current].filter((id) => !accepted.has(id))));
@@ -45,9 +57,11 @@ export function BeneficiaryAssignment({
   const selected = useMemo(() => {
     const assigned = new Set(unavailableIds);
     return beneficiaries.filter(
-      (record) => selectedIds.has(record.id) && !assignmentUnavailableReason(record, assigned),
+      (record) =>
+        selectedIds.has(record.id) &&
+        (Boolean(renderPicker) || !assignmentUnavailableReason(record, assigned)),
     );
-  }, [beneficiaries, selectedIds, unavailableIds]);
+  }, [beneficiaries, selectedIds, unavailableIds, renderPicker]);
   useEffect(() => {
     const heading = root.current?.querySelector("h1");
     if (step === "review" || previousStep.current === step) {
@@ -66,8 +80,46 @@ export function BeneficiaryAssignment({
     submission.editSelection();
     setSelectedIds((previous) => new Set([...previous].filter((value) => value !== id)));
   }
+  async function reconcile() {
+    if (!onReconcile || reconcileLock.current) return;
+    reconcileLock.current = true;
+    setReconciling(true);
+    setReconciliationError(false);
+    try {
+      const result = await onReconcile([...selectedIds]);
+      submission.reconciled(result.assignedIds);
+      setStep("select");
+    } catch {
+      setReconciliationError(true);
+    } finally {
+      reconcileLock.current = false;
+      setReconciling(false);
+    }
+  }
+  const actions = (
+    <>
+      <Button
+        variant="secondary"
+        onClick={() => {
+          setSelectedIds(new Set());
+          onCancel();
+        }}
+      >
+        Back to round
+      </Button>
+      <Button data-review-assignments disabled={!selected.length} onClick={() => setStep("review")}>
+        Review assignments
+      </Button>
+    </>
+  );
   return (
     <div ref={root}>
+      {reconciliationError && (
+        <Alert tone="danger">
+          Stored assignments could not be checked. The outcome remains unknown. Try checking again
+          before submitting.
+        </Alert>
+      )}
       {!editable ? (
         <>
           <PageHeader title="Assign beneficiaries" description={round.name} />
@@ -81,6 +133,14 @@ export function BeneficiaryAssignment({
           round={round}
           selected={selected}
           feedback={submission.feedback}
+          reconciling={reconciling}
+          onReconcile={onReconcile ? () => void reconcile() : undefined}
+          canConfirm={
+            !renderPicker ||
+            selected.every(
+              (record) => record.status === "active" && !unavailableIds.includes(record.id),
+            )
+          }
           onBack={() => {
             submission.editSelection();
             setStep("select");
@@ -113,32 +173,17 @@ export function BeneficiaryAssignment({
             meta={`${formatDistributionDate(round.distribution_date)} · ${round.assigned} households already assigned`}
             className="mb-6 [&>div]:min-w-0 [&_h1]:break-words [&_h1]:text-3xl [&_p]:break-words"
           />
-          <HouseholdPicker
-            beneficiaries={beneficiaries}
-            assignedIds={unavailableIds}
-            selectedIds={selectedIds}
-            onSelectionChange={setSelectedIds}
-            actions={
-              <>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setSelectedIds(new Set());
-                    onCancel();
-                  }}
-                >
-                  Back to round
-                </Button>
-                <Button
-                  data-review-assignments
-                  disabled={!selected.length}
-                  onClick={() => setStep("review")}
-                >
-                  Review assignments
-                </Button>
-              </>
-            }
-          />
+          {renderPicker ? (
+            renderPicker({ selectedIds, onSelectionChange: setSelectedIds, actions })
+          ) : (
+            <HouseholdPicker
+              beneficiaries={beneficiaries}
+              assignedIds={unavailableIds}
+              selectedIds={selectedIds}
+              onSelectionChange={setSelectedIds}
+              actions={actions}
+            />
+          )}
         </div>
       )}
     </div>

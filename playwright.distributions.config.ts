@@ -4,7 +4,7 @@ process.env.AIDLEDGER_DISTRIBUTION_UI_TEST = "1";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testMatch: "distribution-management.spec.ts",
+  testMatch: ["distribution-management.spec.ts", "round-assignment.spec.ts"],
   workers: 1,
   timeout: 120000,
   expect: { timeout: 15000 },
