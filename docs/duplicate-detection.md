@@ -57,10 +57,17 @@ below 90% or false alarms exceed 5%.
 
 ## API
 
-**Registration (API-01)** — `public.register_beneficiary_atomic(p_family_name, p_phone, p_area, p_registered_by)`,
+**Registration RPC (used by API-01)** — `public.register_beneficiary_atomic(p_family_name, p_phone, p_area, p_registered_by)`,
 called by `supabase/functions/register-beneficiary`. Saves the household and its
 pending reviews in one transaction. Registrations sharing a name or phone are
 serialized with advisory locks, so two simultaneous entries still flag each other.
+
+The JSON below is the database RPC result. The merged registration Edge Function
+returns `id`, `family_name`, `status`, `qr_token` and a minimal warning list containing
+only `beneficiary_id` and `review_status`. Rich warning fields such as `review_id`,
+names, score and reasons are not part of that public API-01 receipt. Use the
+authorized review view for the coordinator queue. `PossibleDuplicate` now derives
+from the shared API-01 receipt type rather than requiring those RPC-only fields.
 
 ```json
 {
@@ -149,6 +156,7 @@ supabase.functions.invoke("review-duplicate", { body: { review_id, decision: "co
 | 404    | Review not found                                                                                                                              |
 | 405    | Any method other than `POST` or `OPTIONS`                                                                                                     |
 | 409    | Already resolved (also when two coordinators decide at the same time), or the matched household is itself a confirmed duplicate (`AL410`)     |
+| 500    | Unexpected database or handler failure; the HTTP handler does not retry the operation                                                          |
 
 Every response carries CORS headers. Any origin is allowed by default, because
 calls are authorized by the user's token. To restrict it, set the function
@@ -167,3 +175,132 @@ The existing household is never changed by a decision. If it is inactive, the
 response says so in `matched_status` so the screen can show it. **Dismissing**
 never changes either household. Both households are locked during the decision,
 so their statuses can't change halfway.
+
+## AID-114 integration verification
+
+Reviewed on 29 November 2026 (Asia/Beirut), continuing
+`feature/AID-112-navigation-integration` at `70a09ae` for PR #15.
+Remote `main` remains `dad6601`. Read
+[PRD R2/R3](https://docs.google.com/document/d/13SIh461mhE1AHKHxK-8pHVjm0IhF2i9i/edit),
+[TDD API-04 and permission matrix](https://docs.google.com/document/d/1p0gSfMz8F2x2-M1uJ3vW_ndL6HKT27GV/edit),
+the current Edge Function, migrations and SQL tests, and the existing
+[distribution contract](distribution-backend-contract.md) and
+[distribution verification](distribution-verification.md).
+
+### Implementation availability
+
+Checked all current remote branches: `beneficiary-registration`,
+`feature/AID-20-main-layout`, `feature/AID-70-google-authentication`,
+`feature/AID-71-beneficiary-registration-api`,
+`feature/AID-72-73-permissions-duplicates`,
+`feature/AID-110-distribution-ui-states`,
+`feature/AID-111-distribution-tests-contract`,
+`feature/AID-112-navigation-integration`, `feature/teal-sidebar`, and `main`.
+Also checked every local head and remote-tracking ref, including older auth,
+database-schema and AID-76 refs. All available Duplicate Reviews pages still render
+`ModulePlaceholder`; `src/features/duplicates/` contains only `.gitkeep`.
+No AID-75 interface, query or client mutation implementation is available here.
+This records code availability, not whether the teammate has completed work elsewhere.
+
+AID-72/73's permissions, matching and review backend are present. AID-76's routed
+distribution prototype and subsequent AID-110/111 changes are present, along with
+AID-112 navigation and AID-113 registration integration. No replacement review UI
+was built and no prototype records were connected to the live database.
+
+### Contracts and business rules
+
+The existing API-04 accepts UUID `review_id` and exact `confirmed`/`dismissed`
+decisions, verifies the Auth user and supplies that verified ID as `p_reviewer`.
+The service-only SQL function rechecks coordinator authorization independently of
+sidebar visibility. It locks the review, requires `pending`, locks both households
+in ID order, and updates the review and newer household in the same transaction.
+It neither merges nor deletes household, assignment or pickup records. These are
+source-verified SQL properties; transaction/concurrency behavior was not rerun here.
+
+`ReviewDuplicateResult` matches the implemented eight-field SQL result, which
+extends the TDD's three-field example. `review_id` maps to the review row's `id`;
+`status` and `reviewed_at` describe that review. The household IDs are review FKs;
+`beneficiary_status` and `matched_status` are household projections, and
+`previous_beneficiary_status` is a pre-decision snapshot, not a table column.
+`DuplicateReviewDetails` describes the coordinator-only view, not an API-04
+response. `ReviewDuplicateResponse` now types the actual success/error envelope.
+The backend response shape, function and security policies were not changed.
+
+The prototype's existing eligibility logic agrees with the backend state rules:
+active households, including those with pending reviews, may be assigned;
+inactive and confirmed-duplicate households may not. Dismissal changes neither
+household status, including when a household is inactive; it does not reactivate
+one. Confirmation marks only the newer household duplicate. Completed/cancelled
+rounds reject additions. Existing assignment/pickup history is retained rather
+than recalculated from current eligibility. Existing assignment, query, session
+and workspace tests already cover these rules, so no parallel test suite was added.
+
+### Distribution navigation and permissions
+
+All four routes (`/distributions`, `/distributions/new`,
+`/distributions/[roundId]`, `/distributions/[roundId]/assign`) retain server page
+guards and proxy enforcement. Both Distributions and Duplicate Reviews are visible
+to coordinators and absent from volunteer navigation; direct volunteer/guest visits
+are rejected independently of those links. Existing auth/proxy tests exercise
+nested routes and missing sessions. Existing breadcrumb tests cover static creation,
+dynamic details and assignment parent links without record IDs as labels.
+
+The existing browser regression now visits Duplicate Reviews before returning to
+Distributions, verifying that the sidebar returns to the list, confirmed assignments
+and completed pickup counts survive, and unfinished creation drafts remain resumable.
+Existing cases cover discard/cancel and browser history. The coordinator-only
+`DistributionSessionProvider` remains in the shared dashboard layout, keyed by staff
+identity. No route, layout, navigation, proxy or provider code was changed.
+
+### Verification limits and AID-115 follow-up
+
+The new `duplicate-review.test.ts` executes the unchanged Deno handler by transpiling
+its entry point with the already installed TypeScript compiler and replacing only
+the Deno host and Supabase import. It checks HTTP validation, both decisions, trusted
+reviewer attribution, success/error envelopes, SQL error mappings including volunteer
+denial and both conflict cases, safe failures and CORS. Auth and RPC are mocked:
+these tests do not prove deployed coordinator authorization, SQL commits or row locks.
+
+No disposable local Supabase/PostgreSQL environment is available: Docker and `psql`
+are absent, configuration points to a hosted project with public credentials only,
+and no synthetic staff login credentials are configured. SQL suites
+`001_permissions.test.sql`, `002_duplicate_detection.test.sql`,
+`003_duplicate_benchmark.test.sql` and `004_validation_and_review_states.test.sql`
+were inspected but not executed. Historical results above are not new AID-114 runs.
+No hosted household records were read or modified.
+
+AID-114 remains partially verified. During AID-115, once AID-75's source and a
+confirmed disposable development database are available:
+
+- Verify authorized pending-queue reads, both household displays, real confirm/dismiss
+  calls, refreshed review state, 409 recovery, error-state preservation and volunteer
+  denial against the actual interface. None of those UI-to-backend scenarios could
+  be executed without the interface.
+- Run the existing SQL suites and verify atomic decisions, concurrent conflicts,
+  unchanged originals and preserved assignment/pickup history using synthetic records.
+- For future distribution persistence, refetch authoritative `beneficiaries.status`
+  after decisions and recompute pending-review projections from all remaining pending
+  reviews. Do not infer status from a warning or clear all warnings when one case is
+  resolved. Revalidate eligibility and round state inside the eventual assignment
+  transaction; refresh queries and totals while retaining historical memberships.
+  The existing prototype remains synthetic and has no real-time synchronization
+  with the review backend. This is handoff guidance, not AID-115 implementation.
+
+### Actual automated verification
+
+Final AID-114 runs on 29 November 2026 (Asia/Beirut):
+
+| Command | Actual exit code | Result |
+| --- | --- | --- |
+| `npm run lint` | 0 | Passed |
+| `npm run typecheck` | 0 | Passed |
+| `npm test -- --maxWorkers=2` | 0 | 327 tests passed across 23 files, including the 29 new review-handler cases |
+| `npm run build` | 0 | Production build, TypeScript and page generation passed |
+| `npx playwright test --config playwright.distributions.config.ts` | 0 | All 9 browser tests passed, including the extended cross-module regression |
+
+The focused review-handler run also passed all 29 cases (exit 0). Browser tests
+use the real Next.js routes/guards with loopback Auth/PostgREST fixtures and
+synthetic distribution data; no live review UI/API integration is implied.
+Existing Vite configuration and Node color warnings did not fail verification.
+Process permissions were used for Vitest, Next.js and Chrome. SQL suites were
+not executed. No commit, push, merge or AID-115 implementation is part of this work.

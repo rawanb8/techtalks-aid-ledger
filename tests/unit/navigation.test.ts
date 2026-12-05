@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { NAV_ITEMS, QUICK_ACTIONS } from "../../src/config/navigation";
-import { ROUTES } from "../../src/config/routes";
+import { NAV_ITEMS, PRIMARY_ACTIONS, QUICK_ACTIONS } from "../../src/config/navigation";
+import { ROUTES, assignmentHref, distributionHref } from "../../src/config/routes";
 import {
   getActiveNavItem,
   getBreadcrumbs,
@@ -45,6 +45,15 @@ describe("navigation config", () => {
       expect(item.capabilities?.length).toBeGreaterThan(0);
     }
   });
+
+  it("targets duplicate reviews and the distribution frontend for Sprint 2", () => {
+    expect(getNavItem("duplicates").plannedSprint).toBe(2);
+    expect(getNavItem("distributions").plannedSprint).toBe(2);
+    expect(PRIMARY_ACTIONS.coordinator).toEqual({
+      label: "Plan a round",
+      href: ROUTES.distributions,
+    });
+  });
 });
 
 describe("role access (TDD 6.2, prototype volunteer view)", () => {
@@ -85,5 +94,46 @@ describe("path helpers", () => {
   it("finds the active item and rejects unknown ids", () => {
     expect(getActiveNavItem("/verify")?.id).toBe("verify");
     expect(() => getNavItem("nope")).toThrow();
+  });
+
+  it.each([
+    ROUTES.distributions,
+    ROUTES.newDistribution,
+    distributionHref("demo-round-1"),
+    assignmentHref("demo-round-1"),
+  ])("keeps Distributions active on %s", (path) => {
+    expect(getActiveNavItem(path)?.id).toBe("distributions");
+    expect(isActivePath(path, ROUTES.distributions)).toBe(true);
+  });
+
+  it("keeps creation breadcrumbs distinct from dynamic rounds", () => {
+    expect(getBreadcrumbs(ROUTES.newDistribution)).toEqual([
+      { label: "Distributions", href: ROUTES.distributions },
+      { label: "Create round" },
+    ]);
+    expect(getBreadcrumbs(`${ROUTES.newDistribution}/assign`)).toEqual([
+      { label: "Distributions" },
+    ]);
+  });
+
+  it.each(["demo-round-1", "10000000-0000-4000-8000-000000000001", "round with/slash"])(
+    "uses friendly labels and the correct parent link for round %s",
+    (roundId) => {
+      expect(getBreadcrumbs(distributionHref(roundId))).toEqual([
+        { label: "Distributions", href: ROUTES.distributions },
+        { label: "Round details" },
+      ]);
+      expect(getBreadcrumbs(assignmentHref(roundId))).toEqual([
+        { label: "Distributions", href: ROUTES.distributions },
+        { label: "Round details", href: distributionHref(roundId) },
+        { label: "Assign beneficiaries" },
+      ]);
+    },
+  );
+
+  it("does not throw for malformed encoded round IDs", () => {
+    expect(getBreadcrumbs(`${ROUTES.distributions}/%invalid`)).toEqual([
+      { label: "Distributions" },
+    ]);
   });
 });
