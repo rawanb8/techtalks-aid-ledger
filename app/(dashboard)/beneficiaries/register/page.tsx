@@ -3,6 +3,9 @@ import { BeneficiaryRegistrationForm } from "@/src/features/beneficiaries/Benefi
 import { ROUTES } from "@/src/config/routes";
 import { requireRouteAccess } from "@/src/lib/auth/server";
 
+// Wait for the verified staff session before rendering this page.
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Register Beneficiary | AidLedger",
 };

@@ -183,6 +183,8 @@ describe.each(["coordinator", "volunteer"] as const)("%s page access", (role) =>
       else expect(within(nav).queryByRole("link", { name: label })).toBeNull();
     }
     expect(screen.getAllByRole("main")).toHaveLength(1);
+    expect(screen.getAllByRole("navigation", { name: /main navigation/i })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Toggle navigation" })).toHaveLength(1);
     expect(screen.getAllByRole("navigation", { name: "Breadcrumb" })).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Register household" })).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Family name" })).toBeTruthy();

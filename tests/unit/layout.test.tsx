@@ -3,9 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppShell } from "../../src/components/layout/AppShell";
 import { ModuleCards } from "../../src/features/dashboard/components/ModuleCards";
+import { ROUTES, assignmentHref, distributionHref } from "../../src/config/routes";
+
+const navigation = vi.hoisted(() => ({ pathname: "/beneficiaries/register" }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/beneficiaries/register",
+  usePathname: () => navigation.pathname,
 }));
 
 function setDesktop(desktop: boolean) {
@@ -14,7 +17,10 @@ function setDesktop(desktop: boolean) {
     .mockImplementation(() => ({ matches: desktop })) as unknown as typeof window.matchMedia;
 }
 
-beforeEach(() => setDesktop(true));
+beforeEach(() => {
+  setDesktop(true);
+  navigation.pathname = ROUTES.registerHousehold;
+});
 afterEach(() => cleanup());
 
 function renderShell(role: "coordinator" | "volunteer" = "coordinator") {
@@ -78,9 +84,36 @@ describe("Sidebar (prototype structure)", () => {
         .getAttribute("title"),
     ).toBe("Dashboard");
   });
+
+  it.each([
+    ROUTES.newDistribution,
+    distributionHref("demo-round-1"),
+    assignmentHref("demo-round-1"),
+  ])("highlights only Distributions for %s", (pathname) => {
+    navigation.pathname = pathname;
+    renderShell();
+    const current = mainNav().querySelectorAll('[aria-current="page"]');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toHaveAttribute("href", ROUTES.distributions);
+  });
 });
 
 describe("Top bar", () => {
+  it("links assignment breadcrumbs to the list and the current round", () => {
+    navigation.pathname = assignmentHref("demo-round-2");
+    renderShell();
+    const crumbs = within(screen.getByRole("navigation", { name: /breadcrumb/i }));
+    expect(crumbs.getByRole("link", { name: "Distributions" })).toHaveAttribute(
+      "href",
+      ROUTES.distributions,
+    );
+    expect(crumbs.getByRole("link", { name: "Round details" })).toHaveAttribute(
+      "href",
+      distributionHref("demo-round-2"),
+    );
+    expect(crumbs.getByText("Assign beneficiaries")).toHaveAttribute("aria-current", "page");
+  });
+
   it("shows the breadcrumb and the user menu", () => {
     renderShell();
     const crumbs = screen.getByRole("navigation", { name: /breadcrumb/i });

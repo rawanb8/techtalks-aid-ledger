@@ -23,6 +23,18 @@ const session = {
   refresh_token: "local-test-refresh",
   user,
 };
+const volunteerUser = {
+  ...user,
+  id: "22222222-2222-4222-8222-222222222222",
+  email: "volunteer@example.test",
+};
+const volunteerToken = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: volunteerUser.id, aud: "authenticated", exp: session.expires_at, role: "authenticated" })}.fixture-signature`;
+const volunteerSession = {
+  ...session,
+  access_token: volunteerToken,
+  refresh_token: "local-test-volunteer-refresh",
+  user: volunteerUser,
+};
 // Test-only control: allow proxy authentication, then hold page authentication
 // so the real Next.js loading shell can stream before the page completes.
 let authRequests = 0;
@@ -41,7 +53,8 @@ const fixture = createServer(async (request, response) => {
     response.end();
     return;
   }
-  const path = new URL(request.url, "http://127.0.0.1").pathname;
+  const url = new URL(request.url, "http://127.0.0.1");
+  const path = url.pathname;
   if (path === "/__test__/pause-page-auth" && request.method === "POST") {
     authRequests = 0;
     authGate = new Promise((resolve) => {
@@ -57,13 +70,20 @@ const fixture = createServer(async (request, response) => {
     return;
   }
   if (path === "/auth/v1/user" && authGate && ++authRequests === 2) await authGate;
-  if (path === "/auth/v1/token") response.end(JSON.stringify(session));
-  else if (path === "/auth/v1/user" && request.headers.authorization === `Bearer ${token}`)
-    response.end(JSON.stringify(user));
-  else if (path === "/rest/v1/users" && request.headers.authorization === `Bearer ${token}`)
+  const staff =
+    request.headers.authorization === `Bearer ${token}`
+      ? { user, role: "coordinator", name: "Demo Coordinator" }
+      : request.headers.authorization === `Bearer ${volunteerToken}`
+        ? { user: volunteerUser, role: "volunteer", name: "Demo Volunteer" }
+        : undefined;
+  if (path === "/auth/v1/token")
     response.end(
-      JSON.stringify({ id: user.id, full_name: "Demo Coordinator", role: "coordinator" }),
+      JSON.stringify(url.searchParams.get("role") === "volunteer" ? volunteerSession : session),
     );
+  else if (path === "/auth/v1/user" && staff) response.end(JSON.stringify(staff.user));
+  else if (path === "/auth/v1/logout" && staff) response.end("{}");
+  else if (path === "/rest/v1/users" && staff)
+    response.end(JSON.stringify({ id: staff.user.id, full_name: staff.name, role: staff.role }));
   else {
     response.writeHead(401);
     response.end(JSON.stringify({ message: "Test session required" }));

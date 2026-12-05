@@ -33,6 +33,9 @@ describe("authentication proxy", () => {
     "/beneficiaries/register",
     "/duplicates",
     "/distributions",
+    "/distributions/new",
+    "/distributions/demo-round-1",
+    "/distributions/demo-round-1/assign",
     "/verify",
     "/reports",
   ])("redirects unauthenticated requests for %s to login", async (path) => {
@@ -44,22 +47,27 @@ describe("authentication proxy", () => {
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 
-  it.each(["/duplicates", "/distributions", "/reports", "/reports/details"])(
-    "redirects a volunteer from %s before rendering",
-    async (path) => {
-      readStaff.mockResolvedValue({ role: "volunteer", user: { name: "Volunteer" } });
+  it.each([
+    "/duplicates",
+    "/distributions",
+    "/distributions/new",
+    "/distributions/demo-round-1",
+    "/distributions/demo-round-1/assign",
+    "/reports",
+    "/reports/details",
+  ])("redirects a volunteer from %s before rendering", async (path) => {
+    readStaff.mockResolvedValue({ role: "volunteer", user: { name: "Volunteer" } });
 
-      const response = await proxy(new NextRequest(`https://aidledger.test${path}`));
+    const response = await proxy(new NextRequest(`https://aidledger.test${path}`));
 
-      expect(response.status).toBe(307);
-      expect(response.headers.get("location")).toBe("https://aidledger.test/dashboard");
-      expect(response.headers.get("cache-control")).toBe("private, no-store");
-      expect(response.headers.get("x-middleware-next")).toBeNull();
-      expect(await response.text()).toBe("");
-      expect(readStaff).toHaveBeenCalledOnce();
-      expect(verifyUser).not.toHaveBeenCalled();
-    },
-  );
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("https://aidledger.test/dashboard");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("x-middleware-next")).toBeNull();
+    expect(await response.text()).toBe("");
+    expect(readStaff).toHaveBeenCalledOnce();
+    expect(verifyUser).not.toHaveBeenCalled();
+  });
 
   it("passes a coordinator through and checks their current role again on the next request", async () => {
     readStaff

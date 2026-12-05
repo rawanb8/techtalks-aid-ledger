@@ -11,12 +11,19 @@ const errors: Partial<Record<number, string>> = {
   400: "The registration information was rejected. Go back to review the household details.",
   401: "Your session has expired. Sign in again before submitting this registration.",
   403: "Your account does not have permission to register households.",
-  500: "The server could not confirm registration. Check whether the household was saved before retrying.",
+  500: "The server could not confirm registration. Check beneficiaries before starting another registration.",
 };
 const networkError =
-  "Connection interrupted. Check whether the household was saved before retrying.";
+  "Connection interrupted. Registration may have been saved. Check beneficiaries before starting another registration.";
 const unexpectedError =
-  "The registration response could not be verified. Check whether the household was saved before retrying.";
+  "The registration response could not be verified. Check beneficiaries before starting another registration.";
+
+/** Client-side certainty about a submission; not an API response field or database column. */
+export type RegistrationSubmissionResult =
+  | Extract<BeneficiaryRegistrationResponse, { success: true }>
+  | (Extract<BeneficiaryRegistrationResponse, { success: false }> & {
+      outcome: "rejected" | "unknown";
+    });
 
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -46,7 +53,7 @@ function isRegistrationData(value: unknown): value is BeneficiaryRegistrationDat
 
 export async function registerBeneficiary(
   payload: BeneficiaryRegistrationRequest,
-): Promise<BeneficiaryRegistrationResponse> {
+): Promise<RegistrationSubmissionResult> {
   try {
     const supabase = getSupabaseBrowserClient();
     // The existing authenticated client supplies the current session token to the function.
@@ -71,8 +78,9 @@ export async function registerBeneficiary(
     return {
       success: false,
       error: message ?? (error instanceof FunctionsFetchError ? networkError : unexpectedError),
+      outcome: response && [400, 401, 403].includes(response.status) ? "rejected" : "unknown",
     };
   } catch {
-    return { success: false, error: unexpectedError };
+    return { success: false, error: unexpectedError, outcome: "unknown" };
   }
 }
