@@ -178,9 +178,6 @@ export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId
               <dd className="break-all">{round.id}</dd>
             </div>
           </dl>
-          <p className="text-sm text-ink-muted">
-            The stored round can be opened at its authoritative detail route when enabled.
-          </p>
           {!phase.markerCleared && (
             <Alert tone="warning">
               The pending marker could not be cleared. Reconcile before creating another round.

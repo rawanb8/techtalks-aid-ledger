@@ -6,6 +6,12 @@ import { MOCK_BENEFICIARIES } from "../../src/features/distributions/mock-benefi
 
 afterEach(cleanup);
 const pool = MOCK_BENEFICIARIES.slice(0, 5);
+const paginatedRounds = Array.from({ length: 17 }, (_, i) => ({
+  ...MOCK_DISTRIBUTIONS[0],
+  id: `round-${i}`,
+  name: `Round ${String(i).padStart(2, "0")}`,
+  status: i < 16 ? ("planned" as const) : ("completed" as const),
+}));
 const click = (name: string, role: "button" | "link" = "button") =>
   fireEvent.click(screen.getByRole(role, { name }));
 function stat(label: string, count: number) {
@@ -29,28 +35,34 @@ function finish() {
 }
 
 describe("routed distribution management", () => {
-  it("resets list pagination when searching, filtering or sorting and reveals a newly created round", () => {
-    renderDistributionApp({
-      rounds: Array.from({ length: 31 }, (_, i) => ({
-        ...MOCK_DISTRIBUTIONS[0],
-        id: `round-${i}`,
-        name: `Round ${String(i).padStart(2, "0")}`,
-        status: i < 16 ? "planned" : "completed",
-      })),
-      beneficiaries: pool,
-    });
+  it("resets list pagination when searching", () => {
+    renderDistributionApp({ rounds: paginatedRounds });
     click("Next");
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Search rounds"), { target: { value: "Round 00" } });
     expect(screen.getByRole("link", { name: "Round 00" })).toBeVisible();
     expect(screen.getByText(/Showing 1–1 of 1 rounds/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Search rounds"), { target: { value: "" } });
+  });
+
+  it("resets list pagination when filtering by status", () => {
+    renderDistributionApp({ rounds: paginatedRounds });
     click("Next");
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "planned" } });
     expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+  });
+
+  it("resets list pagination when changing sort order", () => {
+    renderDistributionApp({ rounds: paginatedRounds });
     click("Next");
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Sort rounds"), { target: { value: "name" } });
     expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
     expect(within(screen.getByRole("table")).getAllByRole("row")[1]).toHaveTextContent("Round 00");
+  });
+
+  it("clears the status filter and reveals a newly created round", () => {
+    renderDistributionApp({ beneficiaries: pool });
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "completed" } });
     start();
     details("Visible new plan");

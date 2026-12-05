@@ -100,7 +100,8 @@ function filterRounds(params) {
     .replace(/\\(.)/g, "$1")
     .toLowerCase();
   const [field, direction] = (params.get("order") ?? "id.asc").split(",")[0].split(".");
-  return rounds
+  const createdRounds = Array.from(createReceipts.values(), ({ round }) => round);
+  return [...rounds, ...createdRounds]
     .filter(
       (round) =>
         (!id || round.id === id) &&
@@ -197,6 +198,11 @@ const fixture = createServer(async (request, response) => {
   }
   const url = new URL(request.url, "http://127.0.0.1");
   const path = url.pathname;
+  if (path === "/__test__/reset-creation" && request.method === "POST") {
+    createReceipts.clear();
+    response.end("{}");
+    return;
+  }
   if (path === "/__test__/pause-page-auth" && request.method === "POST") {
     authRequests = 0;
     authGate = new Promise((resolve) => {
