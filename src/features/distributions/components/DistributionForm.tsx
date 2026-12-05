@@ -3,6 +3,7 @@
 import { type FormEvent, useRef, useState } from "react";
 
 import { Button } from "../../../components/ui/Button";
+import { Alert } from "../../../components/ui/Alert";
 import { FormActions, FormCard } from "../../../components/ui/form/FormCard";
 import { FormField, fieldDescribedBy } from "../../../components/ui/form/FormField";
 import { Input } from "../../../components/ui/form/Input";
@@ -27,6 +28,12 @@ export function DistributionForm({
 }: DistributionFormProps) {
   const [errors, setErrors] = useState<DistributionErrors>({});
   const submitted = useRef(false);
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Beirut",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 
   function updateField(field: keyof DistributionFields, value: string) {
     const nextFields = { ...fields, [field]: value };
@@ -99,6 +106,9 @@ export function DistributionForm({
             className="min-w-0"
           />
         </FormField>
+        {fields.distribution_date && fields.distribution_date < today && (
+          <Alert>This date is in the past. You can still create this round.</Alert>
+        )}
         <FormActions>
           <Button type="submit">Continue to households</Button>
           <Button variant="secondary" onClick={onCancel}>

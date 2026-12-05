@@ -17,7 +17,7 @@ export function DistributionFrame({
   back?: boolean;
   feedback?: boolean;
 }) {
-  const { state, dispatch } = useDistributionSession();
+  const { state, dispatch, live } = useDistributionSession();
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const root = useRef<HTMLElement>(null);
@@ -42,7 +42,7 @@ export function DistributionFrame({
         ) : (
           <span />
         )}
-        <span className="text-xs text-ink-subtle">Demo workspace</span>
+        {!live && <span className="text-xs text-ink-subtle">Demo workspace</span>}
       </div>
       {feedback && state.notice && (
         <div className="mb-4 flex items-center justify-between gap-3 border-l-2 border-success-strong bg-success-soft px-4 py-2 text-sm text-success-strong">

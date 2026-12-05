@@ -3,13 +3,16 @@ import { describe, expect, it } from "vitest";
 import { validateDistribution } from "../../src/features/distributions/distribution-validation";
 
 describe("distribution round validation", () => {
-  it.each(["", "   \t\n", "A", "a".repeat(151)])("rejects an invalid name: %j", (name) => {
-    const result = validateDistribution({ name, distribution_date: "2026-12-10" });
-    expect(result.valid).toBe(false);
-    if (!result.valid) expect(result.errors.name).toBeTruthy();
-  });
+  it.each(["", "   \t\n", "A", "a".repeat(151), "Winter\nFood", "A \u00a0", "Bad\u0085Name"])(
+    "rejects an invalid name: %j",
+    (name) => {
+      const result = validateDistribution({ name, distribution_date: "2026-12-10" });
+      expect(result.valid).toBe(false);
+      if (!result.valid) expect(result.errors.name).toBeTruthy();
+    },
+  );
 
-  it.each(["AB", "a".repeat(150), "  AB  ", "  Winter   Food\nDistribution  "])(
+  it.each(["AB", "a".repeat(150), "  AB  ", "  Winter   Food\u2003Distribution  "])(
     "accepts and normalizes a valid name: %j",
     (name) => {
       const fields = Object.freeze({ name, distribution_date: "2026-12-10" });

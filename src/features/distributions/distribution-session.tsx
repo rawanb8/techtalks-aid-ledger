@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useMemo, useReducer, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useReducer, useState, type ReactNode } from "react";
+import { CreationController } from "./create-distribution";
 import {
   confirmPreviewAssignments,
   locallyAssignedIds,
@@ -29,6 +30,7 @@ export interface DistributionSession {
 export type DistributionAction =
   | { type: "draft"; draft: DistributionDraft }
   | { type: "discard" }
+  | { type: "creation-confirmed"; name: string; replayed: boolean }
   | { type: "create"; id: string; candidates: readonly DemoBeneficiary[] }
   | { type: "assign"; roundId: string; ids: string[]; candidates: readonly DemoBeneficiary[] }
   | { type: "dismiss" };
@@ -47,6 +49,15 @@ export function distributionReducer(
         draft: emptyDraft(),
         draftRevision: state.draftRevision + 1,
         notice: null,
+      };
+    case "creation-confirmed":
+      return {
+        ...state,
+        draft: emptyDraft(),
+        draftRevision: state.draftRevision + 1,
+        notice: action.replayed
+          ? `Earlier creation of “${action.name}” confirmed. Current records are being refreshed.`
+          : `Round “${action.name}” created.`,
       };
     case "dismiss":
       return { ...state, notice: null };
@@ -100,19 +111,26 @@ const SessionContext = createContext<{
   rounds: readonly DistributionRoundPreview[];
   beneficiaries: readonly DemoBeneficiary[];
   dispatch: React.Dispatch<DistributionAction>;
+  creation: CreationController;
+  live: boolean;
 } | null>(null);
 
 export function DistributionSessionProvider({
   children,
   initialRounds = MOCK_DISTRIBUTIONS,
   beneficiaries = MOCK_BENEFICIARIES,
+  live = false,
+  creationController,
 }: {
   children: ReactNode;
   initialRounds?: readonly DistributionRoundPreview[];
   beneficiaries?: readonly DemoBeneficiary[];
+  live?: boolean;
+  creationController?: CreationController;
 }) {
+  const [creation] = useState(() => creationController ?? new CreationController());
   const [state, dispatch] = useReducer(distributionReducer, {
-    rounds: initialRounds,
+    rounds: live ? [] : initialRounds,
     assignments: { byRound: {}, confirmation: null },
     draft: emptyDraft(),
     draftRevision: 0,
@@ -133,7 +151,9 @@ export function DistributionSessionProvider({
     [state.rounds, state.assignments],
   );
   return (
-    <SessionContext.Provider value={{ state, rounds, beneficiaries, dispatch }}>
+    <SessionContext.Provider
+      value={{ state, rounds, beneficiaries: live ? [] : beneficiaries, dispatch, creation, live }}
+    >
       {children}
     </SessionContext.Provider>
   );

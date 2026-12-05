@@ -1,5 +1,10 @@
 # Backend Permissions (AID-72)
 
+AID-128 adds service-role-only `public.create_distribution_round` and private
+receipt storage without changing browser table grants or RLS policies. The RPC
+rechecks trusted coordinator authorization. See [creation security and deployment
+verification](AID-128-creation.md). This is implemented code, not hosted verification.
+
 How AidLedger enforces the TDD 6.2 permission matrix in the database.
 Migration: `supabase/migrations/20261128000100_backend_permissions.sql`.
 Tests: `supabase/tests/001_permissions.test.sql` (30 checks).

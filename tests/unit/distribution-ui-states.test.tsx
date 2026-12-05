@@ -11,7 +11,7 @@ import {
   DistributionSessionProvider,
   useDistributionSession,
 } from "../../src/features/distributions/distribution-session";
-import { DistributionCreation } from "../../src/features/distributions/components/DistributionCreation";
+import { DistributionCreation } from "../helpers/DemoDistributionCreation";
 import { MOCK_BENEFICIARIES } from "../../src/features/distributions/mock-beneficiaries";
 
 const pool = MOCK_BENEFICIARIES.slice(0, 5);

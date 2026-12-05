@@ -4,7 +4,7 @@ import { vi } from "vitest";
 import { Sidebar } from "../../src/components/layout/Sidebar";
 import { DistributionSessionProvider } from "../../src/features/distributions/distribution-session";
 import { DistributionList } from "../../src/features/distributions/components/DistributionList";
-import { DistributionCreation } from "../../src/features/distributions/components/DistributionCreation";
+import { DistributionCreation } from "./DemoDistributionCreation";
 import { DistributionRoundScreen } from "../../src/features/distributions/components/DistributionRoundScreen";
 import type {
   DemoBeneficiary,
