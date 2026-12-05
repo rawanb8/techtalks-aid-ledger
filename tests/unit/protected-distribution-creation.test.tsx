@@ -129,6 +129,10 @@ describe("protected distribution creation", () => {
 
       await screen.findByRole("heading", { name: "Distribution round created" });
       expect(screen.getByText(roundId)).toBeVisible();
+      expect(screen.getByRole("link", { name: "View stored round" })).toHaveAttribute(
+        "href",
+        `/distributions/${roundId}`,
+      );
       expect(
         screen.getByText(status === 200 ? "Original creation confirmed" : "Creation confirmed"),
       ).toBeVisible();

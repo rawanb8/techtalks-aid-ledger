@@ -7,7 +7,7 @@ import { Alert } from "../../../components/ui/Alert";
 import { Button } from "../../../components/ui/Button";
 import { LoadingState } from "../../../components/ui/LoadingState";
 import { PageHeader } from "../../../components/ui/PageHeader";
-import { ROUTES } from "../../../config/routes";
+import { ROUTES, distributionHref } from "../../../config/routes";
 import { formatDistributionDate } from "../content";
 import { useProtectedDistributionCreation } from "../distribution-creation-session";
 import { DistributionForm } from "./DistributionForm";
@@ -178,12 +178,18 @@ export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId
               <dd className="break-all">{round.id}</dd>
             </div>
           </dl>
+          <p className="text-sm text-ink-muted">
+            The stored round can be opened at its authoritative detail route when enabled.
+          </p>
           {!phase.markerCleared && (
             <Alert tone="warning">
               The pending marker could not be cleared. Reconcile before creating another round.
             </Alert>
           )}
           <div className="flex flex-wrap gap-3">
+            <ActionLink href={distributionHref(round.id)} variant="secondary">
+              View stored round
+            </ActionLink>
             <ActionLink href={ROUTES.distributions} variant="secondary">
               Back to distributions
             </ActionLink>
