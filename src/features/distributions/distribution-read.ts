@@ -85,6 +85,79 @@ const assignmentProjection =
   "id,round_id,beneficiary_id,assigned_at,beneficiary:beneficiaries(id,family_name,area,status),pickup:pickups(id,picked_up_at)";
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+async function getVerifiedStaffRole(
+  client: ReturnType<typeof getSupabaseBrowserClient>,
+  signal?: AbortSignal,
+): Promise<"coordinator" | "volunteer" | null> {
+  signal?.throwIfAborted();
+
+  const { data: auth, error: authError } =
+    await client.auth.getUser();
+
+  signal?.throwIfAborted();
+
+  if (authError || !auth.user) {
+    return null;
+  }
+
+  const request = client
+    .from("users")
+    .select("id,role")
+    .eq("id", auth.user.id);
+
+  if (signal) request.abortSignal(signal);
+
+  const { data: profile, error: profileError } =
+    await request.maybeSingle();
+
+  signal?.throwIfAborted();
+
+  if (
+    profileError ||
+    !profile ||
+    profile.id !== auth.user.id ||
+    (profile.role !== "coordinator" &&
+      profile.role !== "volunteer")
+  ) {
+    return null;
+  }
+
+  return profile.role;
+}
+
+async function readCompletedPickupCount(
+  client: ReturnType<typeof getSupabaseBrowserClient>,
+  roundId: string,
+  signal?: AbortSignal,
+): Promise<number | null> {
+  signal?.throwIfAborted();
+
+  const request = client
+    .from("round_beneficiaries")
+    .select("id,pickup:pickups!inner(id)", {
+      count: "exact",
+      head: true,
+    })
+    .eq("round_id", roundId);
+
+  if (signal) request.abortSignal(signal);
+
+  const { count, error } = await request;
+
+  signal?.throwIfAborted();
+
+  if (
+    error ||
+    count === null ||
+    !Number.isSafeInteger(count) ||
+    count < 0
+  ) {
+    return null;
+  }
+
+  return count;
+}
+
 function validateRoundId(id: string) {
   if (!uuidPattern.test(id)) throw new DistributionReadError("invalid-round-id");
 }
@@ -203,27 +276,76 @@ export function createDistributionReadAdapter(
       return data;
     },
 
-    async assignments(roundId, { page, pageSize }, signal) {
-      validateRoundId(roundId);
-      const client = getClient();
-      const size = Number.isSafeInteger(pageSize) ? Math.min(100, Math.max(1, pageSize ?? 25)) : 25;
-      return readPage(
-        page,
-        size,
-        (from, to) => {
-          const request = client
-            .from("round_beneficiaries")
-            .select(assignmentProjection, { count: "exact" })
-            .eq("round_id", roundId)
-            .order("assigned_at")
-            .order("id")
-            .range(from, to);
-          if (signal) request.abortSignal(signal);
-          return request.overrideTypes<RoundBeneficiaryAssignment[], { merge: false }>();
-        },
-        signal,
-      );
+async assignments(roundId, { page, pageSize }, signal) {
+  validateRoundId(roundId);
+
+  const client = getClient();
+
+  const size = Number.isSafeInteger(pageSize)
+    ? Math.min(100, Math.max(1, pageSize ?? 25))
+    : 25;
+
+  const result = await readPage(
+    page,
+    size,
+    (from, to) => {
+      const request = client
+        .from("round_beneficiaries")
+        .select(assignmentProjection, { count: "exact" })
+        .eq("round_id", roundId)
+        .order("assigned_at")
+        .order("id")
+        .range(from, to);
+
+      if (signal) request.abortSignal(signal);
+
+      return request.overrideTypes<
+        RoundBeneficiaryAssignment[],
+        { merge: false }
+      >();
     },
+    signal,
+  );
+
+  try {
+    const role = await getVerifiedStaffRole(client, signal);
+
+    if (role !== "coordinator") {
+      return result;
+    }
+
+    const completed = await readCompletedPickupCount(
+      client,
+      roundId,
+      signal,
+    );
+
+    if (completed === null || completed > result.total) {
+      return result;
+    }
+
+    const verifiedRole = await getVerifiedStaffRole(
+      client,
+      signal,
+    );
+
+    if (verifiedRole !== "coordinator") {
+      return result;
+    }
+
+    return {
+      ...result,
+      pickupVisibility: "complete" as const,
+      pickupTotals: {
+        completed,
+        pending: result.total - completed,
+      },
+    };
+  } catch {
+    signal?.throwIfAborted();
+    return result;
+  }
+},
   };
 }
 
