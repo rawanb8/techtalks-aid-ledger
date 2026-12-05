@@ -100,7 +100,7 @@ test.beforeEach(async ({ page, context }) => {
   ).toBeVisible();
 });
 
-for (const width of [375, 834, 1440]) {
+for (const width of [360, 390, 768, 1024, 1440]) {
   test(`continuous planning, selection and responsive layout at ${width}px`, async ({ page }) => {
     const longRoundName = `Updated${width}${"x".repeat(130)}`;
     await page.setViewportSize({ width, height: 1000 });
