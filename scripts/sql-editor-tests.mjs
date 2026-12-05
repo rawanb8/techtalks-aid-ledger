@@ -5,8 +5,9 @@
 // kept in a temporary table and shown as the script's final result.
 //
 // Usage (PowerShell, from the repo root):
-//   node scripts/sql-editor-tests.mjs | Set-Clipboard
-// then paste into Supabase → SQL Editor → New query → Run.
+//   node scripts/sql-editor-tests.mjs --out "$env:TEMP\aidledger-db-tests.sql"
+//   Get-Content -Raw -Encoding UTF8 "$env:TEMP\aidledger-db-tests.sql" | Set-Clipboard
+// then paste into Supabase > SQL Editor > New query > Run.
 // See docs/test-environment.md.
 
 import { execSync } from "node:child_process";
@@ -174,7 +175,7 @@ WITH summary AS (
     FROM aidledger_test_output GROUP BY suite
 ), rows AS (
     SELECT first_id AS sort_id, 0 AS sub, suite,
-           CASE WHEN failed = 0 AND passed = planned THEN '✅ pass' ELSE '❌ FAIL' END AS result,
+           CASE WHEN failed = 0 AND passed = planned THEN 'PASS' ELSE 'FAIL' END AS result,
            passed || ' of ' || COALESCE(planned::text, '?') || ' passed' AS details
     FROM summary
     UNION ALL
@@ -183,7 +184,7 @@ WITH summary AS (
     WHERE o.line ~ '^not ok' OR o.line LIKE 'error: %' OR o.line ~ '^# (Detected|Missed|Failed|Looks)'
     UNION ALL
     SELECT 2147483647, 2, 'TOTAL',
-           CASE WHEN bool_and(failed = 0 AND passed = planned) THEN '✅ all passed' ELSE '❌ some failed' END,
+           CASE WHEN bool_and(failed = 0 AND passed = planned) THEN 'PASS: all suites passed' ELSE 'FAIL: see rows above' END,
            sum(passed) || ' checks passed; ${source}; rolled back, nothing saved'
     FROM summary
 )
