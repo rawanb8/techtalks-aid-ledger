@@ -4,6 +4,9 @@ import { ROUTES } from "@/src/config/routes";
 
 import { ModulePlaceholder } from "@/src/components/layout/ModulePlaceholder";
 
+// Wait for the verified staff session before rendering this page.
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "QR Verification",
 };

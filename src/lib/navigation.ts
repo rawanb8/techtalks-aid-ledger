@@ -5,7 +5,7 @@ import {
   type NavItem,
   type QuickAction,
 } from "../config/navigation";
-import type { AppRoute } from "../config/routes";
+import { ROUTES, assignmentHref, distributionHref, type AppRoute } from "../config/routes";
 import type { UserRole } from "../types/auth";
 
 export function getNavItemsForRole(role: UserRole): NavItem[] {
@@ -41,7 +41,29 @@ export function getBreadcrumbs(pathname: string): Crumb[] {
   const item = getActiveNavItem(pathname);
   if (!item) return [];
   const subLabel = SUB_PAGES[pathname as AppRoute];
-  return subLabel
-    ? [{ label: item.label, href: item.href }, { label: subLabel }]
-    : [{ label: item.label }];
+  if (subLabel) return [{ label: item.label, href: item.href }, { label: subLabel }];
+
+  // Static creation routes take precedence over the dynamic round segment.
+  if (item.href === ROUTES.distributions && !isActivePath(pathname, ROUTES.newDistribution)) {
+    const encodedId = pathname.slice(`${item.href}/`.length).split("/")[0];
+    if (encodedId) {
+      let roundId: string;
+      try {
+        roundId = decodeURIComponent(encodedId);
+      } catch {
+        return [{ label: item.label }];
+      }
+      const detailsHref = distributionHref(roundId);
+      const parent = { label: item.label, href: item.href };
+      if (pathname === detailsHref) return [parent, { label: "Round details" }];
+      if (pathname === assignmentHref(roundId)) {
+        return [
+          parent,
+          { label: "Round details", href: detailsHref },
+          { label: "Assign beneficiaries" },
+        ];
+      }
+    }
+  }
+  return [{ label: item.label }];
 }

@@ -23,7 +23,7 @@ export interface NavItem {
   kicker?: string;
   /** PRD requirement (R1–R5). */
   requirement?: string;
-  /** Sprint in which the module is planned to be built. */
+  /** Sprint targeted for the module's frontend; backend capabilities may follow later. */
   plannedSprint?: number;
   /** What the module will let staff do (PRD acceptance criteria). */
   capabilities?: readonly string[];
@@ -65,7 +65,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     kicker: "Data quality",
     summary: "Review households flagged as possible duplicates.",
     requirement: "R2",
-    plannedSprint: 3,
+    plannedSprint: 2,
     capabilities: [
       "Flag possible duplicates, including minor spelling differences",
       "Show why two records were matched, side by side",
@@ -80,14 +80,15 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "rounds",
     roles: COORDINATOR_ONLY,
     kicker: "Distribution rounds",
-    summary: "Create distribution rounds, plan aid items, and assign households.",
+    summary: "Create distribution rounds, view details, and assign households.",
     requirement: "R3",
-    plannedSprint: 4,
+    plannedSprint: 2,
     capabilities: [
-      "Create a round with a name, date, and location",
-      "Add the aid items planned for the round",
-      "Assign eligible households, who start as pending pickups",
-      "Move a round from planned to active to completed",
+      "Create a round with a name and date in the session demo",
+      "Search and filter rounds, view details, and resume unfinished drafts",
+      "Assign eligible households and preview pending pickup totals",
+      "Backend persistence and live pickup totals are planned",
+      "Aid item management and round status changes are planned",
     ],
   },
   {
