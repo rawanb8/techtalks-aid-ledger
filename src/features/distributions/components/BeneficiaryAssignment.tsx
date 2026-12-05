@@ -12,9 +12,10 @@ import { useAssignmentSubmission, type SubmitAssignments } from "../assignment-s
 import { AssignmentReview } from "./AssignmentReview";
 import { HouseholdPicker } from "./HouseholdPicker";
 
-type BeneficiaryAssignmentProps = {
+type SharedProps = {
   round: DistributionRoundPreview;
   assignedIds: readonly string[];
+<<<<<<< HEAD
   beneficiaries?: readonly DemoBeneficiary[];
   renderPicker?: (props: {
     selectedIds: ReadonlySet<string>;
@@ -23,9 +24,14 @@ type BeneficiaryAssignmentProps = {
   }) => ReactNode;
   onReconcile?: (ids: readonly string[]) => Promise<{ assignedIds: string[] }>;
 
+=======
+>>>>>>> origin/main
   onCancel: () => void;
-} & (
+};
+
+type SubmitProps =
   | { onConfirm: (ids: string[]) => void; submitAssignments?: never }
+<<<<<<< HEAD
   | { onConfirm?: never; submitAssignments: SubmitAssignments }
 );
 export function BeneficiaryAssignment({
@@ -41,14 +47,50 @@ export function BeneficiaryAssignment({
   const [reconciling, setReconciling] = useState(false);
   const [reconciliationError, setReconciliationError] = useState(false);
   const reconcileLock = useRef(false);
+=======
+  | { onConfirm?: never; submitAssignments: SubmitAssignments };
+type DataProps =
+  | { mode?: "preview"; beneficiaries?: readonly DemoBeneficiary[]; onRefresh?: never }
+  | {
+      mode: "authoritative";
+      beneficiaries: readonly DemoBeneficiary[];
+      membershipIds: readonly string[];
+      membershipComplete: true;
+      onRefresh: () => void;
+    };
+type BeneficiaryAssignmentProps = SharedProps & SubmitProps & DataProps;
+function hasAuthoritativeData(
+  props: BeneficiaryAssignmentProps,
+): props is SharedProps & SubmitProps & Extract<DataProps, { mode: "authoritative" }> {
+  return props.mode === "authoritative";
+}
+
+export function BeneficiaryAssignment(props: BeneficiaryAssignmentProps) {
+  const { round, assignedIds, beneficiaries, onConfirm, submitAssignments, onCancel } = props;
+  const mode = props.mode ?? "preview";
+  const membershipIds = useMemo(
+    () => (hasAuthoritativeData(props) ? props.membershipIds : []),
+    [props],
+  );
+  const membershipComplete = hasAuthoritativeData(props) && props.membershipComplete;
+  const candidates = useMemo(
+    () => beneficiaries ?? (mode === "preview" ? MOCK_BENEFICIARIES : []),
+    [beneficiaries, mode],
+  );
+>>>>>>> origin/main
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const onAccepted = (accepted: ReadonlySet<string>) => {
     setSelectedIds((current) => new Set([...current].filter((id) => !accepted.has(id))));
+    if (hasAuthoritativeData(props)) props.onRefresh();
   };
   const submission = useAssignmentSubmission(submitAssignments, onAccepted);
   const unavailableIds = useMemo(
-    () => [...assignedIds, ...submission.confirmedIds],
-    [assignedIds, submission.confirmedIds],
+    () => [
+      ...assignedIds,
+      ...(mode === "authoritative" && membershipComplete ? membershipIds : []),
+      ...submission.confirmedIds,
+    ],
+    [assignedIds, membershipComplete, membershipIds, mode, submission.confirmedIds],
   );
   const [step, setStep] = useState<"select" | "review">("select");
   const root = useRef<HTMLDivElement>(null);
@@ -56,12 +98,19 @@ export function BeneficiaryAssignment({
   const editable = canAssignBeneficiaries(round.status);
   const selected = useMemo(() => {
     const assigned = new Set(unavailableIds);
+<<<<<<< HEAD
     return beneficiaries.filter(
       (record) =>
         selectedIds.has(record.id) &&
         (Boolean(renderPicker) || !assignmentUnavailableReason(record, assigned)),
     );
   }, [beneficiaries, selectedIds, unavailableIds, renderPicker]);
+=======
+    return candidates.filter(
+      (record) => selectedIds.has(record.id) && !assignmentUnavailableReason(record, assigned),
+    );
+  }, [candidates, selectedIds, unavailableIds]);
+>>>>>>> origin/main
   useEffect(() => {
     const heading = root.current?.querySelector("h1");
     if (step === "review" || previousStep.current === step) {
@@ -173,6 +222,7 @@ export function BeneficiaryAssignment({
             meta={`${formatDistributionDate(round.distribution_date)} · ${round.assigned} households already assigned`}
             className="mb-6 [&>div]:min-w-0 [&_h1]:break-words [&_h1]:text-3xl [&_p]:break-words"
           />
+<<<<<<< HEAD
           {renderPicker ? (
             renderPicker({ selectedIds, onSelectionChange: setSelectedIds, actions })
           ) : (
@@ -184,6 +234,34 @@ export function BeneficiaryAssignment({
               actions={actions}
             />
           )}
+=======
+          <HouseholdPicker
+            beneficiaries={candidates}
+            assignedIds={unavailableIds}
+            selectedIds={selectedIds}
+            onSelectionChange={setSelectedIds}
+            actions={
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSelectedIds(new Set());
+                    onCancel();
+                  }}
+                >
+                  Back to round
+                </Button>
+                <Button
+                  data-review-assignments
+                  disabled={!selected.length}
+                  onClick={() => setStep("review")}
+                >
+                  Review assignments
+                </Button>
+              </>
+            }
+          />
+>>>>>>> origin/main
         </div>
       )}
     </div>

@@ -1,4 +1,4 @@
-// A loopback-only Auth/PostgREST fixture for the distribution UI tests.
+// A loopback-only Auth/PostgREST/Edge Function fixture for the distribution UI tests.
 // It replaces the upstream service, not the application's auth or permission checks.
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
@@ -38,14 +38,12 @@ const volunteerSession = {
   refresh_token: "local-test-volunteer-refresh",
   user: volunteerUser,
 };
-// Test-only control: allow proxy authentication, then hold page authentication
-// so the real Next.js loading shell can stream before the page completes.
+const createReceipts = new Map();
 let authRequests = 0;
-let releaseAuth;
 let authGate;
+let releaseAuth;
 // Synthetic persistence exercises the actual HTTP handler, never a hosted database.
 const rounds = new Map();
-const receipts = new Map();
 const householdId = (n) => `a1290000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const households = new Map(
   Array.from({ length: 35 }, (_, i) => {
@@ -140,9 +138,11 @@ const createRound = createDistributionHandler({
     error: null,
   }),
   create: async (args) => {
+    if (args.p_name === "Rejected protected plan" || args.p_beneficiary_ids.length !== 0)
+      return { data: null, error: { code: "AL400" } };
     const key = `${args.p_actor}:${args.p_idempotency_key}`;
     const payload = JSON.stringify([args.p_name, args.p_distribution_date, args.p_beneficiary_ids]);
-    const previous = receipts.get(key);
+    const previous = createReceipts.get(key);
     if (previous)
       return previous.payload === payload
         ? { data: { ...previous.data, replayed: true }, error: null }
@@ -163,17 +163,157 @@ const createRound = createDistributionHandler({
       replayed: false,
     };
     rounds.set(round.id, round);
-    receipts.set(key, { payload, data });
+    createReceipts.set(key, { payload, data });
     return { data, error: null };
   },
 });
+const storedId = (group, number) =>
+  `${group}0000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
+const storedRounds = [
+  {
+    id: storedId(4, 1),
+    name: "Stored coastal relief",
+    distribution_date: "2026-12-31",
+    status: "active",
+  },
+  ...Array.from({ length: 16 }, (_, index) => ({
+    id: storedId(4, index + 2),
+    name: `Stored supply round ${String(index + 1).padStart(2, "0")}`,
+    distribution_date: `2026-12-${String(20 - index).padStart(2, "0")}`,
+    status: "planned",
+  })),
+];
+const storedAssignments = Array.from({ length: 27 }, (_, index) => ({
+  id: storedId(5, index + 1),
+  round_id: storedRounds[0].id,
+  beneficiary_id: storedId(6, index + 1),
+  assigned_at: "2026-12-01T10:00:00Z",
+  beneficiary: {
+    id: storedId(6, index + 1),
+    family_name: `Stored household ${String(index + 1).padStart(2, "0")}`,
+    area: "Coastal district",
+    status: "active",
+  },
+  pickup:
+    index === 0 || index === 26
+      ? { id: storedId(7, index + 1), picked_up_at: "2026-12-01T12:00:00Z" }
+      : null,
+}));
+
+function json(response, status, body, headers) {
+  response.writeHead(status, headers);
+  response.end(JSON.stringify(body));
+}
+
+function readRows(request, response, params, rows) {
+  if (request.method === "HEAD") {
+    response.writeHead(200, { "Content-Range": `*/${rows.length}` });
+    response.end();
+    return;
+  }
+  const offset = Number(params.get("offset") ?? 0);
+  const limit = Number(params.get("limit") ?? rows.length);
+  const page = rows.slice(offset, offset + limit);
+  const range = page.length ? `${offset}-${offset + page.length - 1}` : "*";
+  json(response, 200, page, { "Content-Range": `${range}/${rows.length}` });
+}
+
+function filterRounds(params) {
+  const id = params.get("id")?.replace(/^eq\./, "");
+  const status = params.get("status")?.replace(/^eq\./, "");
+  const name = params
+    .get("name")
+    ?.replace(/^imatch\./, "")
+    .replace(/\\(.)/g, "$1")
+    .toLowerCase();
+  const [field, direction] = (params.get("order") ?? "id.asc").split(",")[0].split(".");
+  return [...rounds.values()]
+    .filter(
+      (round) =>
+        (!id || round.id === id) &&
+        (!status || round.status === status) &&
+        (!name || round.name.toLowerCase().includes(name)),
+    )
+    .sort((first, second) => {
+      const comparison = first[field].localeCompare(second[field]);
+      return (direction === "desc" ? -comparison : comparison) || first.id.localeCompare(second.id);
+    });
+}
+
+const assignmentHouseholds = [...households.values()];
+function resetCreationFixture() {
+  createReceipts.clear();
+  rounds.clear();
+  memberships.clear();
+  pickups.clear();
+  households.clear();
+  for (const household of assignmentHouseholds) households.set(household.id, { ...household });
+  for (const round of storedRounds) rounds.set(round.id, { ...round });
+  for (const row of storedAssignments) {
+    households.set(row.beneficiary_id, {
+      ...row.beneficiary,
+      created_at: row.assigned_at,
+      pendingDuplicateReview: false,
+    });
+    roundMembers(row.round_id).set(row.beneficiary_id, {
+      id: row.id,
+      round_id: row.round_id,
+      beneficiary_id: row.beneficiary_id,
+      assigned_at: row.assigned_at,
+    });
+    if (row.pickup) pickups.set(row.id, { ...row.pickup });
+  }
+}
+resetCreationFixture();
+
+async function serveDistributionWrite(request, response, url) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const handler = url.pathname.endsWith("manage-round-assignment") ? assignRound : createRound;
+  const result = await handler(
+    new Request(url, {
+      method: request.method,
+      headers: request.headers,
+      ...(["GET", "HEAD"].includes(request.method) ? {} : { body: Buffer.concat(chunks) }),
+    }),
+  );
+  for (const [name, value] of result.headers) response.setHeader(name, value);
+  response.setHeader("Access-Control-Expose-Headers", "Retry-After, Content-Range");
+  const body = await result.text();
+  if (handler === createRound && (result.status === 200 || result.status === 201)) {
+    const envelope = JSON.parse(body);
+    if (envelope.data.round.name === "Recover protected plan") {
+      const receipt = createReceipts.get(user.id + ":" + request.headers["idempotency-key"]);
+      // Commit through the real handler, then simulate a lost response and rejected retry.
+      if (result.status === 201) {
+        receipt.rejectNextReplay = true;
+        return json(response, 503, {
+          success: false,
+          error: { code: "SERVICE_UNAVAILABLE", message: "Creation could not be confirmed." },
+        });
+      }
+      if (receipt.rejectNextReplay) {
+        receipt.rejectNextReplay = false;
+        return json(
+          response,
+          429,
+          { success: false, error: { code: "RATE_LIMITED", message: "Retry later." } },
+          { "Retry-After": "0" },
+        );
+      }
+    }
+  }
+  response.writeHead(result.status);
+  response.end(body);
+}
+
 const fixture = createServer(async (request, response) => {
   response.setHeader("Access-Control-Allow-Origin", "http://localhost:3100");
-  response.setHeader("Access-Control-Expose-Headers", "Content-Range");
   response.setHeader(
     "Access-Control-Allow-Headers",
     "authorization, apikey, content-type, x-client-info, x-supabase-api-version, idempotency-key, prefer, range, range-unit, accept-profile, content-profile, x-retry-count",
   );
+  response.setHeader("Access-Control-Expose-Headers", "Retry-After, Content-Range");
   response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS");
   response.setHeader("Content-Type", "application/json");
   if (request.method === "OPTIONS") {
@@ -186,17 +326,7 @@ const fixture = createServer(async (request, response) => {
   if (
     ["/functions/v1/create-distribution", "/functions/v1/manage-round-assignment"].includes(path)
   ) {
-    const chunks = [];
-    for await (const chunk of request) chunks.push(chunk);
-    const result = await (path.endsWith("manage-round-assignment") ? assignRound : createRound)(
-      new Request(url, {
-        method: request.method,
-        headers: request.headers,
-        body: Buffer.concat(chunks),
-      }),
-    );
-    response.writeHead(result.status, Object.fromEntries(result.headers));
-    response.end(await result.text());
+    await serveDistributionWrite(request, response, url);
     return;
   }
   if (path === "/__test__/assignment-round" && request.method === "POST") {
@@ -238,6 +368,11 @@ const fixture = createServer(async (request, response) => {
     response.end("{}");
     return;
   }
+  if (path === "/__test__/reset-creation" && request.method === "POST") {
+    resetCreationFixture();
+    response.end("{}");
+    return;
+  }
   if (path === "/__test__/pause-page-auth" && request.method === "POST") {
     authRequests = 0;
     authGate = new Promise((resolve) => {
@@ -246,13 +381,17 @@ const fixture = createServer(async (request, response) => {
     response.end("{}");
     return;
   }
+
   if (path === "/__test__/resume-page-auth" && request.method === "POST") {
     releaseAuth?.();
     authGate = undefined;
     response.end("{}");
     return;
   }
-  if (path === "/auth/v1/user" && authGate && ++authRequests === 2) await authGate;
+
+  if (path === "/auth/v1/user" && authGate && ++authRequests === 2) {
+    await authGate;
+  }
   const staff =
     request.headers.authorization === `Bearer ${token}`
       ? { user, role: "coordinator", name: "Demo Coordinator" }
@@ -337,18 +476,19 @@ const fixture = createServer(async (request, response) => {
         pageSize,
         pageCount,
         page,
-        areas: ["Other area", "Test area"],
+        areas: [...new Set([...households.values()].map((row) => row.area))].sort(),
       }),
     );
-  } else if (path === "/rest/v1/round_beneficiaries" && staff) {
+  } else if (
+    path === "/rest/v1/round_beneficiaries" &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    staff?.role === "coordinator"
+  ) {
     const roundId = url.searchParams.get("round_id")?.replace(/^eq\./, "");
     let rows = [...roundMembers(roundId).values()];
     if (url.searchParams.get("select")?.includes("!inner"))
       rows = rows.filter((row) => pickups.has(row.id));
-    const total = rows.length;
-    const offset = Number(url.searchParams.get("offset") ?? 0),
-      limit = Number(url.searchParams.get("limit") ?? 25);
-    rows = rows.slice(offset, offset + limit).map((row) => {
+    rows = rows.map((row) => {
       const household = households.get(row.beneficiary_id);
       return {
         ...row,
@@ -361,39 +501,15 @@ const fixture = createServer(async (request, response) => {
         pickup: pickups.get(row.id) ?? null,
       };
     });
-    response.setHeader(
-      "Content-Range",
-      rows.length ? `${offset}-${offset + rows.length - 1}/${total}` : `*/${total}`,
-    );
-    response.end(request.method === "HEAD" ? undefined : JSON.stringify(rows));
-  } else if (path === "/rest/v1/distribution_rounds" && staff) {
-    let rows = [...rounds.values()];
-    const target = url.searchParams.get("id")?.replace(/^eq\./, "");
-    if (target) rows = rows.filter((round) => round.id === target);
-    const search = url.searchParams
-      .get("name")
-      ?.replace(/^imatch\./, "")
-      .toLowerCase();
-    if (search) rows = rows.filter((round) => round.name.toLowerCase().includes(search));
-    const status = url.searchParams.get("status")?.replace(/^eq\./, "");
-    if (status) rows = rows.filter((round) => round.status === status);
-    const total = rows.length;
-    rows = rows.slice(
-      Number(url.searchParams.get("offset") ?? 0),
-      Number(url.searchParams.get("offset") ?? 0) + Number(url.searchParams.get("limit") ?? 15),
-    );
-    response.setHeader(
-      "Content-Range",
-      rows.length ? `0-${rows.length - 1}/${total}` : `*/${total}`,
-    );
-    response.end(
-      JSON.stringify(
-        request.headers.accept?.includes("vnd.pgrst.object") ? (rows[0] ?? null) : rows,
-      ),
-    );
+    readRows(request, response, url.searchParams, rows);
+  } else if (
+    path === "/rest/v1/distribution_rounds" &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    staff?.role === "coordinator"
+  ) {
+    readRows(request, response, url.searchParams, filterRounds(url.searchParams));
   } else if (
     [
-      "/rest/v1/round_beneficiaries",
       "/rest/v1/pickups",
       "/rest/v1/beneficiaries",
       "/rest/v1/duplicate_review_details",
