@@ -4,6 +4,7 @@ import { AppShell } from "@/src/components/layout/AppShell";
 import { LogoutButton } from "@/src/features/auth/logout-button";
 import { requireStaff } from "@/src/lib/auth/server";
 import { DistributionSessionProvider } from "@/src/features/distributions/distribution-session";
+import { DistributionCreationProvider } from "@/src/features/distributions/distribution-creation-session";
 
 /**
  * Shared layout for signed-in staff pages: sidebar, top bar, content.
@@ -11,12 +12,14 @@ import { DistributionSessionProvider } from "@/src/features/distributions/distri
  * The bracketed folder name does not appear in the URL.
  */
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
-  const { role, user } = await requireStaff();
+  const { role, user, userId } = await requireStaff();
   return (
     <AppShell role={role} user={user} sessionActions={<LogoutButton />}>
       {role === "coordinator" ? (
         <DistributionSessionProvider key={user.email ?? user.name}>
-          {children}
+          <DistributionCreationProvider key={userId} coordinatorId={userId}>
+            {children}
+          </DistributionCreationProvider>
         </DistributionSessionProvider>
       ) : (
         children

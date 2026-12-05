@@ -27,8 +27,20 @@ async function openModule(page: Page, name: "Dashboard" | "Distributions" | "Dup
 async function roundDetails(page: Page, name: string) {
   await page.getByRole("textbox", { name: "Round name", exact: true }).fill(name);
   await page.getByLabel(/^Distribution date/).fill("2026-12-10");
-  await page.getByRole("button", { name: "Continue to households" }).click();
-  await expect(page.getByRole("searchbox", { name: "Search households" })).toBeVisible();
+  await page.getByRole("button", { name: "Review distribution" }).click();
+  await expect(page.getByRole("button", { name: "Create empty round" })).toBeVisible();
+}
+
+async function submitCreation(page: Page, name: "Create empty round" | "Retry same creation") {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (result) =>
+        result.url().endsWith("/functions/v1/create-distribution") &&
+        result.request().method() === "POST",
+    ),
+    page.getByRole("button", { name }).click(),
+  ]);
+  return response;
 }
 async function count(page: Page, label: string, expected: number) {
   await expect(
@@ -101,23 +113,45 @@ test.beforeEach(async ({ page, context }) => {
 });
 
 for (const width of [375, 834, 1440]) {
-  test(`continuous planning, selection and responsive layout at ${width}px`, async ({ page }) => {
+  test(`protected creation and responsive assignment layout at ${width}px`, async ({ page }) => {
     const longRoundName = `Updated${width}${"x".repeat(130)}`;
     await page.setViewportSize({ width, height: 1000 });
     await fits(page);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: `build/distributions-${width}-list.png`,
-      fullPage: true,
-      caret: "initial",
-    });
     await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
     await expect(
       page
         .getByRole("navigation", { name: "Breadcrumb" })
         .getByText("Create round", { exact: true }),
     ).toHaveAttribute("aria-current", "page");
+    await expect(page.getByText("This round will initially contain no households.")).toBeVisible();
     await roundDetails(page, `Food plan ${width}`);
+    await page.getByRole("button", { name: "Edit round details" }).click();
+    await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toHaveValue(
+      `Food plan ${width}`,
+    );
+    await roundDetails(page, longRoundName);
+    await fits(page);
+
+    const response = await submitCreation(page, "Create empty round");
+    expect(response.status()).toBe(201);
+    expect(response.request().postDataJSON()).toEqual({
+      name: longRoundName,
+      distribution_date: "2026-12-10",
+      beneficiary_ids: [],
+    });
+    expect(await response.request().headerValue("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i);
+    const body = await response.json();
+    const receipt = page.getByRole("region", { name: "Distribution creation receipt" });
+    await expect(receipt.getByText(body.data.round.id, { exact: true })).toBeVisible();
+    await expect(receipt.getByText(longRoundName, { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/distributions\/new$/);
+    await fits(page);
+    await page.getByRole("button", { name: "Create another round" }).click();
+    await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toHaveValue("");
+
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("link", { name: "Emergency Family Assistance", exact: true }).click();
+    await page.getByRole("link", { name: "Assign beneficiaries", exact: true }).click();
     await page.getByRole("searchbox", { name: "Search households" }).fill("HH-0001");
     await page.getByRole("checkbox", { name: "Lantern household", exact: true }).check();
     await page.getByRole("button", { name: "Clear search" }).click();
@@ -126,7 +160,6 @@ for (const width of [375, 834, 1440]) {
     const firstEligible = rows.locator('input[type="checkbox"]:enabled').first();
     await firstEligible.focus();
     await unobscured(firstEligible);
-    await unobscured(page.getByRole("link", { name: "Review distribution" }));
     const topbar = await page
       .getByRole("button", { name: "Toggle navigation" })
       .locator("..")
@@ -136,71 +169,47 @@ for (const width of [375, 834, 1440]) {
       .boundingBox();
     expect(toolbar!.y).toBeGreaterThanOrEqual(topbar!.y + topbar!.height - 1);
     await stressHouseholdLabel(page, rows.locator("label").first(), width);
-
-    await fits(page);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: `build/distributions-${width}-households.png`,
-      fullPage: true,
-      caret: "initial",
-    });
-    await page.getByRole("link", { name: "Review distribution" }).click();
-    await expect(page).toHaveURL(/step=review$/);
-    await expect(
-      page.getByRole("heading", { name: "Selected households", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("link", { name: "Edit round details" }).click();
-    await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toHaveValue(
-      `Food plan ${width}`,
-    );
-    await page.getByRole("textbox", { name: "Round name", exact: true }).fill(longRoundName);
-    await page.getByRole("button", { name: "Continue to households" }).click();
-    await page.getByRole("button", { name: "Show selected households" }).click();
-    await expect(
-      page.getByRole("checkbox", { name: "Lantern household", exact: true }),
-    ).toBeChecked();
-    await page.getByRole("link", { name: "Review distribution" }).click();
-    await expect(page).toHaveURL(/step=review$/);
-    await expect(
-      page.getByRole("heading", { name: "Selected households", exact: true }),
-    ).toBeVisible();
-    await fits(page);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: `build/distributions-${width}-review.png`,
-      fullPage: true,
-      caret: "initial",
-    });
-    await page.getByRole("button", { name: "Create distribution round", exact: true }).click();
-    await expect(page).toHaveURL(/\/distributions$/);
-    await fits(page);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: `build/distributions-${width}-long-round-list.png`,
-      fullPage: true,
-      caret: "initial",
-    });
-    await page.getByRole("link", { name: longRoundName }).click();
-    await count(page, "Assigned households", 1);
-    await count(page, "Pending pickups", 1);
-    await page.getByRole("link", { name: "Back to distributions" }).click();
-    await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
-    await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toHaveValue("");
-    await roundDetails(page, "Second plan");
-    await expect(
-      page.getByRole("status").filter({ hasText: "0 households selected" }),
-    ).toBeVisible();
-    await page.getByRole("link", { name: "Review distribution" }).click();
-    await expect(page).toHaveURL(/step=review$/);
-    await expect(
-      page.getByRole("heading", { name: "Selected households", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Create distribution round", exact: true }).click();
-    await page.getByRole("link", { name: "Second plan", exact: true }).click();
-    await count(page, "Assigned households", 0);
-    await fits(page);
   });
 }
+
+test("protected creation keeps the draft after an API-05 rejection", async ({ page }) => {
+  await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
+  await roundDetails(page, "Rejected protected plan");
+  expect((await submitCreation(page, "Create empty round")).status()).toBe(400);
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Round creation was rejected" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Edit round details" }).click();
+  await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toHaveValue(
+    "Rejected protected plan",
+  );
+  await expect(page.getByLabel(/^Distribution date/)).toHaveValue("2026-12-10");
+  await expect(page.getByRole("region", { name: "Distribution creation receipt" })).toHaveCount(0);
+});
+
+test("a rejected retry cannot unlock a fresh creation after an unknown response", async ({
+  page,
+}) => {
+  await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
+  await roundDetails(page, "Recover protected plan");
+  const first = await submitCreation(page, "Create empty round");
+  expect(first.status()).toBe(503);
+  await expect(page.getByText("Creation could not be confirmed")).toBeVisible();
+  const rejected = await submitCreation(page, "Retry same creation");
+  expect(rejected.status()).toBe(429);
+  await expect(page.getByText("The original creation is still unresolved")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create empty round" })).toHaveCount(0);
+  const replay = await submitCreation(page, "Retry same creation");
+  expect(replay.status()).toBe(200);
+  const key = await first.request().headerValue("Idempotency-Key");
+  expect(key).toBeTruthy();
+  for (const response of [rejected, replay]) {
+    expect(await response.request().headerValue("Idempotency-Key")).toBe(key);
+    expect(response.request().postDataJSON()).toEqual(first.request().postDataJSON());
+  }
+  await expect(page.getByText("Original creation confirmed")).toBeVisible();
+  await expect(page).toHaveURL(/\/distributions\/new$/);
+});
 
 test("sidebar regression, browser history, drafts, assignment and pickup history", async ({
   page,
@@ -252,27 +261,16 @@ test("sidebar regression, browser history, drafts, assignment and pickup history
   await page.getByRole("link", { name: "Back to distributions" }).click();
   await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
   await roundDetails(page, "Resumable plan");
-  await page.getByRole("checkbox", { name: /Select all eligible on this page/ }).check();
-  await page.getByRole("link", { name: "Back to distributions" }).click();
   await openModule(page, "Dashboard");
   await openModule(page, "Duplicate Reviews");
   await openModule(page, "Distributions");
-  await page.getByRole("link", { name: "Continue draft" }).click();
+  await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Create empty round" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit round details" }).click();
   await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toHaveValue(
     "Resumable plan",
   );
-  await page.getByRole("button", { name: "Continue to households" }).click();
-  await expect(page.getByRole("status").filter({ hasText: /households selected/ })).not.toHaveText(
-    "0 households selected",
-  );
-  await page.goBack();
-  await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toHaveValue(
-    "Resumable plan",
-  );
-  await page.goForward();
-  await expect(page.getByRole("link", { name: "Review distribution" })).toBeVisible();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Continue draft" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Resumable plan", exact: true })).toHaveCount(0);
 });
 
@@ -409,7 +407,7 @@ test("keyboard planning validates required details and keeps selection operable"
   page,
 }) => {
   await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
-  await page.getByRole("button", { name: "Continue to households" }).click();
+  await page.getByRole("button", { name: "Review distribution" }).click();
   const name = page.getByRole("textbox", { name: "Round name", exact: true });
   await expect(name).toBeFocused();
   await expect(name).toHaveAttribute("aria-invalid", "true");
@@ -417,6 +415,17 @@ test("keyboard planning validates required details and keeps selection operable"
   await page.getByLabel(/^Distribution date/).fill("2026-12-10");
   await name.focus();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Create empty round" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Edit round details" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Cancel", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/distributions$/);
+  await expect(page.getByRole("link", { name: "Keyboard plan", exact: true })).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Emergency Family Assistance", exact: true }).click();
+  await page.getByRole("link", { name: "Assign beneficiaries", exact: true }).click();
   const search = page.getByRole("searchbox", { name: "Search households" });
   await search.focus();
   await page.keyboard.type("HH-0001");
@@ -424,15 +433,11 @@ test("keyboard planning validates required details and keeps selection operable"
   await checkbox.focus();
   await page.keyboard.press("Space");
   await expect(checkbox).toBeChecked();
-  await page.getByRole("link", { name: "Review distribution", exact: true }).focus();
+  await page.getByRole("button", { name: "Review assignments", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("heading", { name: "Create distribution round", level: 1 }),
-  ).toBeFocused();
-  await page.getByRole("button", { name: "Cancel", exact: true }).focus();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/distributions$/);
-  await expect(page.getByRole("link", { name: "Keyboard plan", exact: true })).toHaveCount(0);
+    page.getByRole("button", { name: "Confirm assignments", exact: true }),
+  ).toBeEnabled();
 });
 
 test("navigation remains available while a distribution page is loading", async ({ page }) => {

@@ -1,6 +1,7 @@
-// A loopback-only Auth/PostgREST fixture for the distribution UI tests.
+// A loopback-only Auth/PostgREST/Edge Function fixture for the distribution UI tests.
 // It replaces the upstream service, not the application's auth or permission checks.
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 
@@ -40,12 +41,88 @@ const volunteerSession = {
 let authRequests = 0;
 let releaseAuth;
 let authGate;
+const createReceipts = new Map();
+
+function json(response, status, body, headers) {
+  response.writeHead(status, headers);
+  response.end(JSON.stringify(body));
+}
+
+async function createRound(request, response, staff) {
+  const reject = (status, code, message, headers) =>
+    json(response, status, { success: false, error: { code, message } }, headers);
+  if (!staff) return reject(401, "SIGN_IN_REQUIRED", "Sign in to continue.");
+  if (staff.role !== "coordinator") return reject(403, "FORBIDDEN", "Coordinator access required.");
+
+  let payload;
+  try {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    return reject(400, "INVALID_INPUT", "Invalid request body.");
+  }
+  const key = request.headers["idempotency-key"];
+  if (
+    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key ?? "") ||
+    typeof payload?.name !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(payload.distribution_date) ||
+    !Array.isArray(payload.beneficiary_ids) ||
+    payload.beneficiary_ids.length !== 0 ||
+    payload.name === "Rejected protected plan"
+  ) {
+    return reject(400, "INVALID_INPUT", "The round details were rejected.");
+  }
+
+  const receiptKey = `${staff.user.id}:${key}`;
+  const existing = createReceipts.get(receiptKey);
+  if (existing) {
+    if (
+      existing.round.name !== payload.name ||
+      existing.round.distribution_date !== payload.distribution_date
+    ) {
+      return reject(409, "IDEMPOTENCY_KEY_REUSED", "This key belongs to a different request.");
+    }
+    if (existing.rejectNextReplay) {
+      existing.rejectNextReplay = false;
+      return reject(429, "RATE_LIMITED", "Retry later.", { "Retry-After": "0" });
+    }
+    const { round } = existing;
+    return json(response, 200, { success: true, data: createReceipt(round, true) });
+  }
+
+  const round = {
+    id: randomUUID(),
+    name: payload.name,
+    distribution_date: payload.distribution_date,
+    status: "planned",
+  };
+  const recover = payload.name === "Recover protected plan";
+  createReceipts.set(receiptKey, { round, rejectNextReplay: recover });
+  // The fixture commits first, then withholds confirmation to exercise recovery.
+  if (recover) return reject(503, "SERVICE_UNAVAILABLE", "Creation could not be confirmed.");
+  return json(response, 201, { success: true, data: createReceipt(round, false) });
+}
+
+function createReceipt(round, replayed) {
+  return {
+    round,
+    added_count: 0,
+    already_assigned_count: 0,
+    rejected_count: 0,
+    assignments: [],
+    stats: { assigned: 0, completed: 0, pending: 0 },
+    replayed,
+  };
+}
+
 const fixture = createServer(async (request, response) => {
   response.setHeader("Access-Control-Allow-Origin", "http://localhost:3100");
   response.setHeader(
     "Access-Control-Allow-Headers",
-    "authorization, apikey, content-type, x-client-info, x-supabase-api-version",
+    "authorization, apikey, content-type, x-client-info, x-supabase-api-version, idempotency-key",
   );
+  response.setHeader("Access-Control-Expose-Headers", "Retry-After");
   response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   response.setHeader("Content-Type", "application/json");
   if (request.method === "OPTIONS") {
@@ -84,6 +161,8 @@ const fixture = createServer(async (request, response) => {
   else if (path === "/auth/v1/logout" && staff) response.end("{}");
   else if (path === "/rest/v1/users" && staff)
     response.end(JSON.stringify({ id: staff.user.id, full_name: staff.name, role: staff.role }));
+  else if (path === "/functions/v1/create-distribution" && request.method === "POST")
+    await createRound(request, response, staff);
   else {
     response.writeHead(401);
     response.end(JSON.stringify({ message: "Test session required" }));

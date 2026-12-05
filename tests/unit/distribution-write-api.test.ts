@@ -74,6 +74,35 @@ beforeEach(() => {
 });
 
 describe("distribution write client", () => {
+  it("uses the pinned credential even if the SDK reads a switched session during dispatch", async () => {
+    let switchedSession!: (token: string) => void;
+    const readCurrentToken = vi
+      .fn<() => Promise<string>>()
+      .mockResolvedValueOnce("synthetic-original-coordinator")
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            switchedSession = resolve;
+          }),
+      );
+    browserClient.mockReturnValue(
+      createClient(baseUrl, "test-public-key", {
+        accessToken: readCurrentToken,
+        global: { fetch: transport },
+      }),
+    );
+    transport.mockResolvedValueOnce(successful(created, 201));
+    const result = createDistribution(createWithAssignment, {
+      idempotencyKey,
+      accessToken: "synthetic-original-coordinator",
+    });
+    await vi.waitFor(() => expect(readCurrentToken).toHaveBeenCalledTimes(2));
+    switchedSession("synthetic-switched-coordinator");
+
+    expect(await result).toMatchObject({ outcome: "confirmed", status: 201 });
+    expect(requestAt().headers.get("Authorization")).toBe("Bearer synthetic-original-coordinator");
+  });
+
   it("posts API-05 with the authenticated session and caller's key, then recognizes an explicit replay", async () => {
     const replayed = { ...created, replayed: true };
     transport

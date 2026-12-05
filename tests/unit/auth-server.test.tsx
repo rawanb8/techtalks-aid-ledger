@@ -85,8 +85,9 @@ describe("trusted staff sessions", () => {
     expect(mocks.getUser).toHaveBeenCalledOnce();
   });
 
-  it("verifies the user, reads only their profile, and returns profile role/name and Auth email", async () => {
+  it("verifies the user and returns the Auth ID with their staff profile and email", async () => {
     expect(await requireStaff()).toEqual({
+      userId: "staff-id",
       role: "volunteer",
       user: { name: "Layla Haddad", email: "layla@example.org" },
     });
@@ -143,7 +144,7 @@ const sharedPages = [
 const coordinatorPages = [
   [ROUTES.duplicates, DuplicatesPage],
   [ROUTES.distributions, DistributionsPage],
-  [ROUTES.newDistribution, () => CreateDistributionPage({ searchParams: Promise.resolve({}) })],
+  [ROUTES.newDistribution, CreateDistributionPage],
   [
     "/distributions/demo-round-1",
     () => DistributionDetailsPage({ params: Promise.resolve({ roundId: "demo-round-1" }) }),

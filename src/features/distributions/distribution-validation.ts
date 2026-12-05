@@ -34,3 +34,16 @@ export function validateDistribution(fields: DistributionFields): ValidationResu
 
   return { valid: true, payload: { name, distribution_date: fields.distribution_date } };
 }
+
+export function validateProtectedDistribution(fields: DistributionFields): ValidationResult {
+  const result = validateDistribution(fields);
+  const errors = result.valid ? {} : result.errors;
+  if (/[\u0000-\u001f\u007f-\u009f]/u.test(fields.name)) {
+    errors.name = "Remove control characters from the round name.";
+  } else if (Array.from(fields.name).length > 1000) {
+    errors.name = "Use at most 1,000 characters before trimming the round name.";
+  } else if (result.valid && Array.from(result.payload.name.replace(/\s/g, "")).length < 2) {
+    errors.name = "Use at least two non-whitespace characters.";
+  }
+  return Object.keys(errors).length ? { valid: false, errors } : result;
+}

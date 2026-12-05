@@ -160,7 +160,7 @@ async function invokeWrite<T>(
   endpoint: "create-distribution" | "manage-round-assignment",
   body: CreateDistributionRequest | ManageRoundAssignmentRequest,
   isReceipt: (data: unknown, status: number, submittedIds: ReadonlySet<string>) => data is T,
-  headers?: CreateDistributionHeaders,
+  headers?: CreateDistributionHeaders & { Authorization?: string },
 ): Promise<DistributionWriteResult<T>> {
   let status: number | undefined;
   try {
@@ -204,7 +204,7 @@ async function invokeWrite<T>(
 
 export function createDistribution(
   { name, distribution_date, beneficiary_ids }: CreateDistributionRequest,
-  { idempotencyKey }: { idempotencyKey: UUID },
+  { idempotencyKey, accessToken }: { idempotencyKey: UUID; accessToken?: string },
 ): Promise<DistributionWriteResult<CreateReceipt>> {
   return invokeWrite(
     "create-distribution",
@@ -216,7 +216,11 @@ export function createDistribution(
       data.round.status === "planned" &&
       data.round.distribution_date === distribution_date &&
       data.already_assigned_count === 0,
-    { "Idempotency-Key": idempotencyKey },
+    {
+      "Idempotency-Key": idempotencyKey,
+      // Pin the checked session for this request, even if the browser session switches.
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
   );
 }
 
