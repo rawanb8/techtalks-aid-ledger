@@ -3,6 +3,7 @@
 import { type FormEvent, useRef, useState } from "react";
 
 import { Button } from "../../../components/ui/Button";
+import { Alert } from "../../../components/ui/Alert";
 import { FormActions, FormCard } from "../../../components/ui/form/FormCard";
 import { FormField, fieldDescribedBy } from "../../../components/ui/form/FormField";
 import { Input } from "../../../components/ui/form/Input";
@@ -30,10 +31,19 @@ export function DistributionForm({
 }: DistributionFormProps) {
   const [errors, setErrors] = useState<DistributionErrors>({});
   const submitted = useRef(false);
+<<<<<<< HEAD
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Beirut",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+=======
   const validate = protectedCreation ? validateProtectedDistribution : validateDistribution;
   const nameHint = protectedCreation
     ? "Use at least two non-whitespace characters and at most 150 after normalization."
     : "Use 2 to 150 characters. Names may be reused.";
+>>>>>>> origin/main
 
   function updateField(field: keyof DistributionFields, value: string) {
     const nextFields = { ...fields, [field]: value };
@@ -100,6 +110,9 @@ export function DistributionForm({
             className="min-w-0"
           />
         </FormField>
+        {fields.distribution_date && fields.distribution_date < today && (
+          <Alert>This date is in the past. You can still create this round.</Alert>
+        )}
         <FormActions>
           <Button type="submit">
             {protectedCreation ? "Review distribution" : "Continue to households"}

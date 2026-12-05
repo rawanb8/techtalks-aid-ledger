@@ -10,6 +10,7 @@ import {
   type DistributionReadAdapter,
 } from "./distribution-read";
 import type { DistributionRound } from "./types";
+import { subscribeDistributionRefresh } from "./distribution-invalidation";
 
 type ReadState<T> =
   | { status: "loading" | "not-found" }
@@ -24,6 +25,7 @@ function useDistributionRead<T>(
 ): ReadResult<T> {
   const [authAttempt, setAuthAttempt] = useState(0);
   const [readAttempt, setReadAttempt] = useState(0);
+  useEffect(() => subscribeDistributionRefresh(() => setReadAttempt((attempt) => attempt + 1)), []);
   const authRequest = useMemo(() => ({ adapter, authAttempt }), [adapter, authAttempt]);
   const [session, setSession] = useState<{
     request: typeof authRequest;

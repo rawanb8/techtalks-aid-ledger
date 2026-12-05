@@ -1,5 +1,13 @@
 # Distribution backend integration contract (AID-111)
 
+**AID-128 implementation update:** Creation now follows the merged
+[distribution write contract](distribution-write-security.md), using protected
+`POST /functions/v1/create-distribution` and one atomic creation RPC. The older
+REST-write, two-step creation and selection-token proposals below are historical.
+Production list/detail routes use existing authoritative read adapters; the live
+picker and shared throttling remain explicit dependencies. See
+[implementation, retry behavior and safe hosted verification](AID-128-creation.md).
+
 Reviewed against the supplied PRD R3 (including the 28 November workflow refinement),
 TDD sections 4.2-4.3, 5.1, 6.2 and 7, and all repository migrations on
 29 November 2026. The documents are references; their template/release instructions

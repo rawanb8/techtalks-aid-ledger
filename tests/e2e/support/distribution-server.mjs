@@ -4,6 +4,8 @@ import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { randomUUID } from "node:crypto";
+import { createDistributionHandler } from "../../../supabase/functions/create-distribution/handler.ts";
 
 const user = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -39,6 +41,49 @@ const volunteerSession = {
 const createReceipts = new Map();
 let authRequests = 0;
 let authGate;
+<<<<<<< HEAD
+// Synthetic persistence exercises the actual HTTP handler, never a hosted database.
+const rounds = new Map();
+const receipts = new Map();
+const createRound = createDistributionHandler({
+  allowedOrigins: ["http://localhost:3100"],
+  verifyUser: async (value) => ({
+    data: { user: value === token ? user : value === volunteerToken ? volunteerUser : null },
+    error: null,
+  }),
+  findStaff: async (id) => ({
+    data: { role: id === user.id ? "coordinator" : "volunteer" },
+    error: null,
+  }),
+  create: async (args) => {
+    const key = `${args.p_actor}:${args.p_idempotency_key}`;
+    const payload = JSON.stringify([args.p_name, args.p_distribution_date, args.p_beneficiary_ids]);
+    const previous = receipts.get(key);
+    if (previous)
+      return previous.payload === payload
+        ? { data: { ...previous.data, replayed: true }, error: null }
+        : { data: null, error: { code: "AL409", details: '{"reason":"idempotency_key_reused"}' } };
+    const round = {
+      id: randomUUID(),
+      name: args.p_name,
+      distribution_date: args.p_distribution_date,
+      status: "planned",
+    };
+    const data = {
+      round,
+      added_count: 0,
+      already_assigned_count: 0,
+      rejected_count: 0,
+      assignments: [],
+      stats: { assigned: 0, completed: 0, pending: 0 },
+      replayed: false,
+    };
+    rounds.set(round.id, round);
+    receipts.set(key, { payload, data });
+    return { data, error: null };
+  },
+});
+=======
 let releaseAuth;
 const storedId = (group, number) =>
   `${group}0000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
@@ -182,13 +227,20 @@ function createReceipt(round, replayed) {
   };
 }
 
+>>>>>>> origin/main
 const fixture = createServer(async (request, response) => {
   response.setHeader("Access-Control-Allow-Origin", "http://localhost:3100");
+  response.setHeader("Access-Control-Expose-Headers", "Content-Range");
   response.setHeader(
     "Access-Control-Allow-Headers",
+<<<<<<< HEAD
+    "authorization, apikey, content-type, x-client-info, x-supabase-api-version, idempotency-key, prefer, range, range-unit, accept-profile, content-profile, x-retry-count",
+  );
+=======
     "authorization, apikey, content-type, x-client-info, x-supabase-api-version, idempotency-key, accept-profile, prefer, x-retry-count",
   );
   response.setHeader("Access-Control-Expose-Headers", "Retry-After, Content-Range");
+>>>>>>> origin/main
   response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS");
   response.setHeader("Content-Type", "application/json");
   if (request.method === "OPTIONS") {
@@ -198,9 +250,24 @@ const fixture = createServer(async (request, response) => {
   }
   const url = new URL(request.url, "http://127.0.0.1");
   const path = url.pathname;
+<<<<<<< HEAD
+  if (path === "/functions/v1/create-distribution") {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const result = await createRound(
+      new Request(url, {
+        method: request.method,
+        headers: request.headers,
+        body: Buffer.concat(chunks),
+      }),
+    );
+    response.writeHead(result.status, Object.fromEntries(result.headers));
+    response.end(await result.text());
+=======
   if (path === "/__test__/reset-creation" && request.method === "POST") {
     createReceipts.clear();
     response.end("{}");
+>>>>>>> origin/main
     return;
   }
   if (path === "/__test__/pause-page-auth" && request.method === "POST") {
@@ -236,6 +303,45 @@ const fixture = createServer(async (request, response) => {
   else if (path === "/auth/v1/logout" && staff) response.end("{}");
   else if (path === "/rest/v1/users" && staff)
     response.end(JSON.stringify({ id: staff.user.id, full_name: staff.name, role: staff.role }));
+<<<<<<< HEAD
+  else if (path === "/rest/v1/distribution_rounds" && staff) {
+    let rows = [...rounds.values()];
+    const target = url.searchParams.get("id")?.replace(/^eq\./, "");
+    if (target) rows = rows.filter((round) => round.id === target);
+    const search = url.searchParams
+      .get("name")
+      ?.replace(/^imatch\./, "")
+      .toLowerCase();
+    if (search) rows = rows.filter((round) => round.name.toLowerCase().includes(search));
+    const status = url.searchParams.get("status")?.replace(/^eq\./, "");
+    if (status) rows = rows.filter((round) => round.status === status);
+    const total = rows.length;
+    rows = rows.slice(
+      Number(url.searchParams.get("offset") ?? 0),
+      Number(url.searchParams.get("offset") ?? 0) + Number(url.searchParams.get("limit") ?? 15),
+    );
+    response.setHeader(
+      "Content-Range",
+      rows.length ? `0-${rows.length - 1}/${total}` : `*/${total}`,
+    );
+    response.end(
+      JSON.stringify(
+        request.headers.accept?.includes("vnd.pgrst.object") ? (rows[0] ?? null) : rows,
+      ),
+    );
+  } else if (
+    [
+      "/rest/v1/round_beneficiaries",
+      "/rest/v1/pickups",
+      "/rest/v1/beneficiaries",
+      "/rest/v1/duplicate_review_details",
+    ].includes(path) &&
+    staff
+  ) {
+    response.setHeader("Content-Range", "*/0");
+    response.end("[]");
+  } else {
+=======
   else if (
     path === "/rest/v1/distribution_rounds" &&
     request.method === "GET" &&
@@ -257,6 +363,7 @@ const fixture = createServer(async (request, response) => {
   } else if (path === "/functions/v1/create-distribution" && request.method === "POST")
     await createRound(request, response, staff);
   else {
+>>>>>>> origin/main
     response.writeHead(401);
     response.end(JSON.stringify({ message: "Test session required" }));
   }

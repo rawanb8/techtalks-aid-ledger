@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ActionLink } from "../../../components/ui/ActionLink";
 import { Button } from "../../../components/ui/Button";
+import { Alert } from "../../../components/ui/Alert";
 import { PageHeader } from "../../../components/ui/PageHeader";
-import { ROUTES, distributionStepHref } from "../../../config/routes";
+import { ROUTES, distributionHref, distributionStepHref } from "../../../config/routes";
+import { refreshDistributionReads } from "../distribution-invalidation";
 import { assignmentUnavailableReason } from "../assignment-preview";
 import { formatDistributionDate } from "../content";
 import { validateDistribution } from "../distribution-validation";
@@ -23,8 +25,25 @@ export function DistributionCreation({ step: requestedStep }: { step: CreationSt
   return <CreationWorkspace key={state.draftRevision} step={requestedStep} />;
 }
 function CreationWorkspace({ step: requestedStep }: { step: CreationStep }) {
-  const { state, dispatch, beneficiaries } = useDistributionSession();
+  const { state, dispatch, beneficiaries, creation, live } = useDistributionSession();
+  const operation = useSyncExternalStore(creation.subscribe, creation.snapshot, creation.snapshot);
+  const [reviewed, setReviewed] = useState(false);
   const router = useRouter();
+  useEffect(() => {
+    void creation.initialize();
+  }, [creation]);
+  useEffect(() => {
+    if (operation.status !== "success" || !operation.receipt) return;
+    const id = operation.receipt.round.id;
+    refreshDistributionReads();
+    creation.consumeSuccess();
+    dispatch({
+      type: "creation-confirmed",
+      name: operation.receipt.round.name,
+      replayed: operation.receipt.replayed,
+    });
+    router.replace(distributionHref(id));
+  }, [creation, operation, dispatch, router]);
   const { draft } = state;
   const valid = validateDistribution(draft.fields);
   // A stale history entry or a direct review URL cannot skip required details.
@@ -51,12 +70,51 @@ function CreationWorkspace({ step: requestedStep }: { step: CreationStep }) {
   }
   function create() {
     if (!valid.valid) return;
-    dispatch({
-      type: "create",
-      id: `demo-round-${crypto.randomUUID()}`,
-      candidates: beneficiaries,
-    });
-    router.replace(ROUTES.distributions);
+    void creation.submit({ ...valid.payload, beneficiary_ids: [...draft.selectedIds] });
+  }
+  if (["loading", "submitting", "uncertain", "recovery", "success"].includes(operation.status)) {
+    const uncertain = operation.status === "uncertain" || operation.status === "recovery";
+    return (
+      <DistributionFrame feedback={false}>
+        <PageHeader
+          title={uncertain ? "Reconcile distribution creation" : "Create distribution round"}
+        />
+        <Alert>{operation.message ?? "Preparing secure creation."}</Alert>
+        {operation.status === "submitting" && (
+          <Button disabled aria-busy="true" className="mt-4">
+            Creating distribution round…
+          </Button>
+        )}
+        {operation.status === "uncertain" && (
+          <Button className="mt-4" onClick={() => void creation.retry()}>
+            Retry original request
+          </Button>
+        )}
+        {uncertain && (
+          <div className="mt-4 space-y-4">
+            <ActionLink href={ROUTES.distributions}>Review existing rounds</ActionLink>
+            <label className="flex items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                checked={reviewed}
+                onChange={(event) => setReviewed(event.target.checked)}
+              />
+              I reviewed the current rounds and confirm that I want to start a deliberately new
+              creation.
+            </label>
+            <Button
+              disabled={!reviewed}
+              onClick={() => {
+                creation.confirmReconciled();
+                setReviewed(false);
+              }}
+            >
+              Start a new creation after review
+            </Button>
+          </div>
+        )}
+      </DistributionFrame>
+    );
   }
   // Keep an expired/deep history URL from turning into a later step as the user types.
   if (!valid.valid && requestedStep !== "details") {
@@ -83,6 +141,11 @@ function CreationWorkspace({ step: requestedStep }: { step: CreationStep }) {
         }
         className="mb-5 [&>div]:min-w-0 [&_h1]:text-3xl [&_h1]:[overflow-wrap:anywhere] [&_p]:[overflow-wrap:anywhere]"
       />
+      {operation.status === "error" && (
+        <div className="mb-4">
+          <Alert tone="danger">{operation.message}</Alert>
+        </div>
+      )}
       <nav aria-label="Distribution planning steps" className="mb-6 border-b border-line">
         <ol className="grid grid-cols-3 gap-2 sm:max-w-xl sm:gap-6">
           {progress.map((item, index) => (
@@ -124,25 +187,43 @@ function CreationWorkspace({ step: requestedStep }: { step: CreationStep }) {
             {formatDistributionDate(draft.fields.distribution_date)} · Select households now or
             continue with none.
           </p>
-          <HouseholdPicker
-            beneficiaries={beneficiaries}
-            assignedIds={[]}
-            selectedIds={selectedIds}
-            onSelectionChange={(ids) =>
-              dispatch({ type: "draft", draft: { ...draft, selectedIds: [...ids] } })
-            }
-            actions={
-              <>
-                <Button size="sm" variant="ghost" onClick={cancel}>
+          {live ? (
+            <>
+              <Alert>
+                Household selection is awaiting the live picker integration. You can create an empty
+                round now.
+              </Alert>
+              <div className="mt-5 flex flex-wrap gap-3">
+                <Button variant="ghost" onClick={cancel}>
                   Cancel
                 </Button>
-                <ActionLink size="sm" href={distributionStepHref("details")} variant="secondary">
+                <ActionLink href={distributionStepHref("details")} variant="secondary">
                   Back
                 </ActionLink>
                 <ActionLink href={distributionStepHref("review")}>Review distribution</ActionLink>
-              </>
-            }
-          />
+              </div>
+            </>
+          ) : (
+            <HouseholdPicker
+              beneficiaries={beneficiaries}
+              assignedIds={[]}
+              selectedIds={selectedIds}
+              onSelectionChange={(ids) =>
+                dispatch({ type: "draft", draft: { ...draft, selectedIds: [...ids] } })
+              }
+              actions={
+                <>
+                  <Button size="sm" variant="ghost" onClick={cancel}>
+                    Cancel
+                  </Button>
+                  <ActionLink size="sm" href={distributionStepHref("details")} variant="secondary">
+                    Back
+                  </ActionLink>
+                  <ActionLink href={distributionStepHref("review")}>Review distribution</ActionLink>
+                </>
+              }
+            />
+          )}
         </>
       ) : (
         <>
@@ -185,6 +266,15 @@ function CreationWorkspace({ step: requestedStep }: { step: CreationStep }) {
           <p className="mt-4 text-sm text-ink-muted">
             This round will start as planned. Assigned households will have pending pickups.
           </p>
+          {draft.fields.distribution_date <
+            new Intl.DateTimeFormat("en-CA", {
+              timeZone: "Asia/Beirut",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).format(new Date()) && (
+            <Alert>This date is in the past. You can still create this round.</Alert>
+          )}
           <div className="sticky bottom-0 mt-5 grid grid-cols-2 items-center gap-3 border-t border-line bg-canvas py-3 sm:flex sm:justify-between">
             <ActionLink
               href={distributionStepHref("households")}
@@ -196,7 +286,11 @@ function CreationWorkspace({ step: requestedStep }: { step: CreationStep }) {
             <Button variant="ghost" onClick={cancel} className="justify-self-end sm:ml-auto">
               Cancel
             </Button>
-            <Button className="col-span-2 sm:w-auto" onClick={create}>
+            <Button
+              className="col-span-2 sm:w-auto"
+              onClick={create}
+              disabled={operation.status !== "ready" && operation.status !== "error"}
+            >
               Create distribution round
             </Button>
           </div>

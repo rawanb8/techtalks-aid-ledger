@@ -3,8 +3,10 @@ import { ROUTES, assignmentHref, distributionHref } from "../../src/config/route
 
 test.skip(
   !process.env.AIDLEDGER_DISTRIBUTION_UI_TEST,
-  "Run with playwright.distributions.config.ts and the local auth fixture.",
+  "Use playwright.distributions.config.ts with the loopback fixture.",
 );
+<<<<<<< HEAD
+=======
 
 const storedRoundId = "40000000-0000-4000-8000-000000000001";
 const storedRoundName = "Stored coastal relief";
@@ -52,18 +54,34 @@ async function count(page: Page, label: string, expected: number) {
       .locator("dd"),
   ).toHaveText(String(expected));
 }
+>>>>>>> origin/main
 async function fits(page: Page) {
-  // The app shell animates sidebar padding when the viewport crosses 1024px.
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
     .toBe(true);
 }
+<<<<<<< HEAD
+async function fillDetails(page: Page, name: string) {
+  await page.getByRole("textbox", { name: "Round name", exact: true }).fill(name);
+  await page.getByLabel(/^Distribution date/).fill("2024-02-29");
+  await expect(
+    page.getByText("This date is in the past. You can still create this round."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Continue to households" }).click();
+  await expect(
+    page.getByText(/Household selection is awaiting the live picker integration/),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Review distribution", exact: true }).click();
+}
+test.beforeEach(async ({ page, context }) => {
+=======
 
 test.beforeEach(async ({ page, context }) => {
   const reset = await page.request.post("http://127.0.0.1:54329/__test__/reset-creation");
   expect(reset.ok()).toBe(true);
   // Seed a test session. The real proxy and every server page still verify it
   // against the loopback upstream. Sign-in itself has separate auth coverage.
+>>>>>>> origin/main
   const response = await page.request.post("http://127.0.0.1:54329/auth/v1/token");
   const session = await response.json();
   await context.addCookies([
@@ -81,6 +99,86 @@ test.beforeEach(async ({ page, context }) => {
 });
 
 for (const width of [360, 390, 768, 1024, 1440]) {
+<<<<<<< HEAD
+  test(`protected empty creation and authoritative readback at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
+    await page.getByRole("button", { name: "Continue to households" }).click();
+    await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toBeFocused();
+    const name = `Winter synthetic ${width}`;
+    await fillDetails(page, name);
+    await fits(page);
+    const response = page.waitForResponse(
+      (res) =>
+        res.url().endsWith("/functions/v1/create-distribution") &&
+        res.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Create distribution round", exact: true }).click();
+    const committed = await response;
+    expect(committed.status()).toBe(201);
+    const receipt = await committed.json();
+    expect(receipt.data.round.status).toBe("planned");
+    await expect(page).toHaveURL(`/distributions/${receipt.data.round.id}`);
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    await expect(page.getByText("No households assigned yet")).toBeVisible();
+    await fits(page);
+    expect(
+      await page.evaluate(() =>
+        Object.keys(sessionStorage).filter((key) => key.startsWith("aidledger:pending-create:")),
+      ),
+    ).toEqual([]);
+    await page.getByRole("link", { name: "Back to distributions" }).click();
+    await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+  });
+}
+
+test("lost commit response retains the original key and replays safely", async ({ page }) => {
+  const requests: Array<{ key: string | undefined; body: unknown }> = [];
+  await page.route("**/functions/v1/create-distribution", async (route) => {
+    requests.push({
+      key: route.request().headers()["idempotency-key"],
+      body: route.request().postDataJSON(),
+    });
+    if (requests.length === 1) {
+      await route.fetch();
+      await route.abort("connectionfailed");
+    } else await route.continue();
+  });
+  await page.getByRole("link", { name: "Create distribution round", exact: true }).click();
+  await fillDetails(page, "Synthetic uncertain round");
+  await page.getByRole("button", { name: "Create distribution round", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Reconcile distribution creation" }),
+  ).toBeVisible();
+  const replay = page.waitForResponse(
+    (res) => res.url().endsWith("/functions/v1/create-distribution") && res.status() === 200,
+  );
+  await page.getByRole("button", { name: "Retry original request" }).click();
+  expect((await (await replay).json()).data.replayed).toBe(true);
+  await expect(
+    page.getByRole("heading", { name: "Synthetic uncertain round", exact: true }),
+  ).toBeVisible();
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toEqual(requests[1]);
+});
+
+test("refresh with opaque marker blocks new creation until explicit review", async ({ page }) => {
+  await page.goto("/distributions/new");
+  await page.getByRole("form", { name: "Round details" }).waitFor();
+  await page.evaluate(() =>
+    sessionStorage.setItem(
+      "aidledger:pending-create:11111111-1111-4111-8111-111111111111",
+      crypto.randomUUID(),
+    ),
+  );
+  await page.reload();
+  const start = page.getByRole("button", { name: "Start a new creation after review" });
+  await expect(start).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Retry original request" })).toHaveCount(0);
+  await page.getByRole("checkbox").check();
+  await start.click();
+  await expect(page.getByRole("form", { name: "Round details" })).toBeVisible();
+=======
   test(`protected creation and responsive authoritative details at ${width}px`, async ({
     page,
   }) => {
@@ -226,6 +324,7 @@ test("a protected draft survives client navigation and browser back", async ({ p
   await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toHaveValue(
     "Resumable plan",
   );
+>>>>>>> origin/main
 });
 
 for (const role of ["coordinator", "volunteer"] as const) {
@@ -362,6 +461,8 @@ for (const role of ["coordinator", "volunteer"] as const) {
   });
 }
 
+<<<<<<< HEAD
+=======
 test("keyboard planning validates required details and opens a stored round", async ({ page }) => {
   await page.goto(ROUTES.newDistribution);
   await page.getByRole("button", { name: "Review distribution" }).click();
@@ -451,6 +552,7 @@ test("authoritative list filters, sorts and pages stored rounds", async ({ page 
   await expect(page.getByRole("link", { name: storedRoundName })).toHaveCount(0);
 });
 
+>>>>>>> origin/main
 test("navigation remains available while a distribution page is loading", async ({ page }) => {
   await page.request.post("http://127.0.0.1:54329/__test__/pause-page-auth");
 
