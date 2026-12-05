@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { LoadingState } from "../../components/ui/LoadingState";
 import type { BeneficiaryRegistrationData } from "../../types/beneficiary-registration";
 import { registerBeneficiary } from "./registration-api";
+import { BeneficiaryDirectoryLink } from "./BeneficiaryDirectoryLink";
 import {
   AREA_LIMIT,
   countAreaCharacters,
@@ -40,7 +41,7 @@ const nextButtonClass = `inline-flex min-h-11 items-center justify-center gap-2 
 
 type RegistrationState =
   | { status: "idle" | "pending" }
-  | { status: "error"; message: string }
+  | { status: "error"; message: string; outcome: "rejected" | "unknown" }
   | { status: "saved"; data: BeneficiaryRegistrationData };
 
 export function BeneficiaryRegistrationForm() {
@@ -55,6 +56,7 @@ export function BeneficiaryRegistrationForm() {
   const receiptRef = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
   const pending = registration.status === "pending";
+  const outcomeUnknown = registration.status === "error" && registration.outcome === "unknown";
   const receipt = registration.status === "saved" ? registration.data : null;
   const validation = showValidation ? validateRegistration(fields) : undefined;
   const errors = validation?.valid === false ? validation.errors : {};
@@ -134,8 +136,9 @@ export function BeneficiaryRegistrationForm() {
     if (response.success) {
       setRegistration({ status: "saved", data: response.data });
     } else {
-      submissionLocked.current = false;
-      setRegistration({ status: "error", message: response.error });
+      // Without persisted idempotency, an unknown outcome must be reconciled before resubmitting.
+      submissionLocked.current = response.outcome === "unknown";
+      setRegistration({ status: "error", message: response.error, outcome: response.outcome });
     }
   }
 
@@ -380,7 +383,10 @@ export function BeneficiaryRegistrationForm() {
                   </p>
                 )}
               </div>
-              <div className="mt-4 flex justify-end">
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <BeneficiaryDirectoryLink search={receipt.id}>
+                  View beneficiaries
+                </BeneficiaryDirectoryLink>
                 <button
                   type="button"
                   onClick={startAnotherRegistration}
@@ -420,7 +426,7 @@ export function BeneficiaryRegistrationForm() {
               <div className="mt-4 flex flex-wrap justify-between gap-2">
                 <button
                   type="button"
-                  disabled={pending}
+                  disabled={pending || outcomeUnknown}
                   onClick={() => {
                     setRegistration({ status: "idle" });
                     setStep(step === 2 ? 1 : 0);
@@ -431,7 +437,7 @@ export function BeneficiaryRegistrationForm() {
                 </button>
                 <button
                   type="button"
-                  disabled={pending}
+                  disabled={pending || outcomeUnknown}
                   onClick={step === 1 ? () => setStep(2) : submitRegistration}
                   className={nextButtonClass}
                 >
@@ -454,6 +460,13 @@ export function BeneficiaryRegistrationForm() {
               </p>
             )}
           </div>
+          {outcomeUnknown && (
+            <div className="px-5 pb-5 sm:px-6">
+              <BeneficiaryDirectoryLink search={fields.family_name}>
+                Check beneficiaries
+              </BeneficiaryDirectoryLink>
+            </div>
+          )}
         </section>
 
         <aside

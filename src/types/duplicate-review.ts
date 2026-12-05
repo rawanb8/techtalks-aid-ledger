@@ -2,6 +2,7 @@
  * Duplicate detection contract (AID-73), shared by the backend and the
  * duplicate-review screen (AID-75). See docs/duplicate-detection.md.
  */
+import type { BeneficiaryRegistrationData } from "./beneficiary-registration";
 
 /** Why two households were matched. Labels for the UI are in DUPLICATE_REASON_LABELS. */
 export type DuplicateReason = "same_phone" | "same_name" | "similar_name" | "same_area";
@@ -47,15 +48,7 @@ export interface DuplicateReviewDetails {
 }
 
 /** A possible duplicate returned by registration (API-01, `possible_duplicates`). */
-export interface PossibleDuplicate {
-  review_id: string;
-  beneficiary_id: string;
-  family_name: string;
-  area: string;
-  score: number;
-  reasons: DuplicateReason[];
-  review_status: "pending";
-}
+export type PossibleDuplicate = BeneficiaryRegistrationData["possible_duplicates"][number];
 
 /** Request body for POST /functions/v1/review-duplicate (API-04). */
 export interface ReviewDuplicateRequest {
@@ -77,3 +70,7 @@ export interface ReviewDuplicateResult {
   matched_beneficiary_id: string;
   matched_status: BeneficiaryStatus;
 }
+
+/** HTTP response body from the protected API-04 Edge Function. */
+export type ReviewDuplicateResponse =
+  { success: true; data: ReviewDuplicateResult } | { success: false; error: string };
