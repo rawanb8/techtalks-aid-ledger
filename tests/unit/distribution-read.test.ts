@@ -26,15 +26,15 @@ function setup() {
   const adapter = createDistributionReadAdapter(() => client);
   const getUser = vi.spyOn(client.auth, "getUser");
 
-getUser.mockResolvedValue({
-  data: { user: null },
-  error: new Error("No authenticated user"),
-} as Awaited<ReturnType<typeof client.auth.getUser>>);
+  getUser.mockResolvedValue({
+    data: { user: null },
+    error: new Error("No authenticated user"),
+  } as Awaited<ReturnType<typeof client.auth.getUser>>);
   function request(index = 0) {
     const [url, init] = fetch.mock.calls[index];
     return { url: new URL(String(url)), headers: new Headers(init?.headers) };
   }
-return { adapter, fetch, request, client, getUser };
+  return { adapter, fetch, request, client, getUser };
 }
 
 describe("distribution read adapter", () => {
@@ -178,9 +178,8 @@ describe("distribution read adapter", () => {
     });
   });
 
-
   it("returns whole-round pickup totals for a coordinator", async () => {
-    const { adapter, fetch, getUser } = setup();
+    const { adapter, fetch, getUser, request } = setup();
 
     const userId = "30000000-0000-4000-8000-000000000001";
 
@@ -191,26 +190,18 @@ describe("distribution read adapter", () => {
 
     fetch
       .mockResolvedValueOnce(response([], 206, "*/100"))
-      .mockResolvedValueOnce(
-        response([{ id: userId, role: "coordinator" }]),
-      )
-      .mockResolvedValueOnce(
-        new Response(null, {
-          status: 200,
-          headers: { "content-range": "*/65" },
-        }),
-      )
-      .mockResolvedValueOnce(
-        response([{ id: userId, role: "coordinator" }]),
-      );
+      .mockResolvedValueOnce(response([{ id: userId, role: "coordinator" }]))
+      .mockResolvedValueOnce(response({ assigned: 100, completed: 65, pending: 30 }))
+      .mockResolvedValueOnce(response([{ id: userId, role: "coordinator" }]));
 
     const result = await adapter.assignments(round.id, {});
 
     expect(result.total).toBe(100);
+    expect(request(2).url.pathname).toBe("/rest/v1/rpc/distribution_round_stats");
     expect(result.pickupVisibility).toBe("complete");
     expect(result.pickupTotals).toEqual({
       completed: 65,
-      pending: 35,
+      pending: 30,
     });
   });
 
@@ -226,9 +217,7 @@ describe("distribution read adapter", () => {
 
     fetch
       .mockResolvedValueOnce(response([], 206, "*/100"))
-      .mockResolvedValueOnce(
-        response([{ id: userId, role: "volunteer" }]),
-      );
+      .mockResolvedValueOnce(response([{ id: userId, role: "volunteer" }]));
 
     const result = await adapter.assignments(round.id, {});
 
@@ -250,16 +239,32 @@ describe("distribution read adapter", () => {
 
     fetch
       .mockResolvedValueOnce(response([], 206, "*/100"))
-      .mockResolvedValueOnce(
-        response([{ id: userId, role: "coordinator" }]),
-      )
-      .mockResolvedValueOnce(
-        response({ code: "42501" }, 403),
-      );
+      .mockResolvedValueOnce(response([{ id: userId, role: "coordinator" }]))
+      .mockResolvedValueOnce(response({ code: "42501" }, 403));
 
     const result = await adapter.assignments(round.id, {});
 
     expect(result.total).toBe(100);
+    expect(result.pickupTotals).toBeUndefined();
+    expect(result.pickupVisibility).toBeUndefined();
+  });
+
+  it.each([
+    { assigned: 99, completed: 65, pending: 30 },
+    { assigned: 100, completed: 65, pending: -1 },
+    { assigned: 100, completed: 65, pending: 36 },
+    { assigned: 100, completed: 65 },
+  ])("withholds malformed or mismatched RPC totals (%j)", async (stats) => {
+    const { adapter, fetch, getUser } = setup();
+    const userId = "30000000-0000-4000-8000-000000000001";
+    getUser.mockResolvedValue({ data: { user: { id: userId } }, error: null } as Awaited<
+      ReturnType<typeof getUser>
+    >);
+    fetch
+      .mockResolvedValueOnce(response([], 206, "*/100"))
+      .mockResolvedValueOnce(response([{ id: userId, role: "coordinator" }]))
+      .mockResolvedValueOnce(response(stats));
+    const result = await adapter.assignments(round.id, {});
     expect(result.pickupTotals).toBeUndefined();
     expect(result.pickupVisibility).toBeUndefined();
   });
@@ -276,20 +281,12 @@ describe("distribution read adapter", () => {
 
     fetch
       .mockResolvedValueOnce(response([], 206, "*/100"))
-      .mockResolvedValueOnce(
-        response([{ id: userId, role: "coordinator" }]),
-      )
-      .mockResolvedValueOnce(
-        new Response(null, {
-          status: 200,
-          headers: { "content-range": "*/120" },
-        }),
-      );
+      .mockResolvedValueOnce(response([{ id: userId, role: "coordinator" }]))
+      .mockResolvedValueOnce(response({ assigned: 100, completed: 120, pending: 0 }));
 
     const result = await adapter.assignments(round.id, {});
 
     expect(result.pickupTotals).toBeUndefined();
     expect(result.pickupVisibility).toBeUndefined();
   });
-
 });

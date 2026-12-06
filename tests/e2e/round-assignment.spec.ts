@@ -159,3 +159,34 @@ test("completed rounds expose no assignment action and reject direct assignment 
     0,
   );
 });
+
+// HTTP/service fixtures only; 009_collectible_pending_totals tests the real review RPC.
+test("duplicate confirmed after assignment leaves history but reduces collectible pending", async ({
+  page,
+}) => {
+  const round = await openRound(page, { pickup: true });
+  await count(page, "Assigned households", 9);
+  await count(page, "Completed pickups", 1);
+  await count(page, "Pending pickups", 8);
+  await page.request.post("http://127.0.0.1:54329/__test__/confirm-duplicate", {
+    data: { id: householdId(2) },
+  });
+  await page.reload();
+  await count(page, "Assigned households", 9);
+  await count(page, "Completed pickups", 1);
+  await count(page, "Pending pickups", 7);
+  const retained = page
+    .getByRole("list", { name: "Stored household assignments" })
+    .locator("li")
+    .filter({ hasText: "Assignment household 002" });
+  await expect(retained).toContainText("Ineligible for pickup");
+  await expect(retained).not.toContainText("Pending pickup");
+  await page.getByRole("link", { name: "Assign beneficiaries", exact: true }).click();
+  await expect(
+    page.getByRole("checkbox", { name: "Assignment household 002", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Back to round", exact: true }).click();
+  await expect(page).toHaveURL(`/distributions/${round.id}`);
+  await count(page, "Pending pickups", 7);
+  await count(page, "Completed pickups", 1);
+});

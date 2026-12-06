@@ -70,7 +70,13 @@ const roundMembers = (id) => {
 const stats = (id) => {
   const rows = [...roundMembers(id).values()],
     completed = rows.filter((row) => pickups.has(row.id)).length;
-  return { assigned: rows.length, completed, pending: rows.length - completed };
+  return {
+    assigned: rows.length,
+    completed,
+    pending: rows.filter(
+      (row) => !pickups.has(row.id) && households.get(row.beneficiary_id)?.status === "active",
+    ).length,
+  };
 };
 const assignRound = createAssignmentHandler({
   allowedOrigins: ["http://localhost:3100"],
@@ -360,11 +366,17 @@ const fixture = createServer(async (request, response) => {
     response.end(JSON.stringify(round));
     return;
   }
-  if (path === "/__test__/inactivate-household" && request.method === "POST") {
+  if (
+    ["/__test__/inactivate-household", "/__test__/confirm-duplicate"].includes(path) &&
+    request.method === "POST"
+  ) {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     const { id } = JSON.parse(Buffer.concat(chunks).toString());
-    households.set(id, { ...households.get(id), status: "inactive" });
+    households.set(id, {
+      ...households.get(id),
+      status: path.endsWith("confirm-duplicate") ? "duplicate" : "inactive",
+    });
     response.end("{}");
     return;
   }
@@ -503,17 +515,24 @@ const fixture = createServer(async (request, response) => {
     });
     readRows(request, response, url.searchParams, rows);
   } else if (
+    path === "/rest/v1/rpc/distribution_round_stats" &&
+    request.method === "POST" &&
+    staff?.role === "coordinator"
+  ) {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const { p_round_id } = JSON.parse(Buffer.concat(chunks).toString());
+    response.end(JSON.stringify(stats(p_round_id)));
+  } else if (
     path === "/rest/v1/distribution_rounds" &&
     (request.method === "GET" || request.method === "HEAD") &&
     staff?.role === "coordinator"
   ) {
     readRows(request, response, url.searchParams, filterRounds(url.searchParams));
   } else if (
-    [
-      "/rest/v1/pickups",
-      "/rest/v1/beneficiaries",
-      "/rest/v1/duplicate_review_details",
-    ].includes(path) &&
+    ["/rest/v1/pickups", "/rest/v1/beneficiaries", "/rest/v1/duplicate_review_details"].includes(
+      path,
+    ) &&
     staff
   ) {
     response.setHeader("Content-Range", "*/0");

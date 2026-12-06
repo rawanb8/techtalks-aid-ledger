@@ -16,6 +16,8 @@ export interface DistributionRound {
 export interface DistributionRoundPreview extends DistributionRound {
   assigned: number;
   completed: number;
+  /** Current backend pending total when supplied; omitted only by legacy synthetic previews. */
+  pending?: number;
   /** Optional identities behind base counts; injected legacy aggregate rounds may omit them. */
   assignedBeneficiaryIds?: readonly string[];
 }

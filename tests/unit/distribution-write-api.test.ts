@@ -171,6 +171,15 @@ describe("distribution write client", () => {
     });
   });
 
+  it("accepts retained memberships that are neither completed nor collectible pending", async () => {
+    const corrected = { ...assigned, stats: { assigned: 5, completed: 2, pending: 1 } };
+    transport.mockResolvedValueOnce(successful(corrected, 200));
+    expect(await assignRoundBeneficiaries(roundId, [beneficiaryId, otherBeneficiaryId])).toEqual({
+      outcome: "confirmed",
+      status: 200,
+      data: corrected,
+    });
+  });
   it("confirms a batch containing only existing memberships without new assignment rows", async () => {
     const noOp: AssignReceipt = {
       ...assigned,

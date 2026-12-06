@@ -51,6 +51,8 @@ and B starts while A is holding.
 
 ## Finding (follow-up, not a blocker)
 
+Implementation follow-up: [AID-179](AID-179-pending-totals.md) corrects pending statistics while preserving history. The QA evidence below describes the pre-fix migrations and is not verification of AID-179.
+
 **A household confirmed as a duplicate after assignment stays "pending" forever.**
 Race 9 shows the intended behavior: the existing membership is kept, and the QR
 check refuses its pickup (`ineligible`). But `round_stats` counts it as

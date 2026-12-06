@@ -227,7 +227,11 @@ export function DistributionRoundTable({
   rows,
   showStats = false,
 }: {
-  rows: readonly (DistributionRound & { assigned?: number; completed?: number })[];
+  rows: readonly (DistributionRound & {
+    assigned?: number;
+    completed?: number;
+    pending?: number;
+  })[];
   showStats?: boolean;
 }) {
   return (
@@ -294,7 +298,7 @@ export function DistributionRoundTable({
                       {round.completed} / {round.assigned}
                     </span>
                     <span className="mt-1 block text-xs text-ink-muted">
-                      {round.assigned - round.completed} pending
+                      {round.pending ?? round.assigned - round.completed} pending
                     </span>
                   </td>
                 </>

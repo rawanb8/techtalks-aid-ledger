@@ -149,6 +149,7 @@ export function DistributionSessionProvider({
         return {
           ...round,
           assigned: round.assigned + additions.length,
+          pending: round.pending === undefined ? undefined : round.pending + additions.length,
           assignedBeneficiaryIds: [
             ...new Set([...(round.assignedBeneficiaryIds ?? []), ...additions]),
           ],

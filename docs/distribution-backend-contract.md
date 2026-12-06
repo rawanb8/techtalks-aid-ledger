@@ -88,7 +88,9 @@ Authoritative statistics for a round:
 
 - `assigned`: count of its `round_beneficiaries` rows.
 - `completed`: count of those assignments with a `pickups` row.
-- `pending`: assigned minus completed; an assignment with no pickup is pending.
+- `pending`: assigned households whose current status is `active` and which have no pickup (AID-179). Inactive and confirmed-duplicate memberships remain historical assignments, but are not pending.
+
+`completed + pending <= assigned`. The difference is retained ineligible, uncollected membership. Completed pickups count regardless of current household status. Pending reviews alone never exclude an active household. Use `public.distribution_round_stats(round_id)` for coordinator-authorized current totals and future reports; never reconstruct pending by subtraction. Creation replays retain their original transaction-time statistics. See [AID-179 semantics and rollout](AID-179-pending-totals.md).
 
 There is no assignment status or pending-pickup column. An API may expose
 `pickup_status` or `eligible` as named projections only. Preserve completed pickups
@@ -467,7 +469,7 @@ operations currently exists in the frontend or checked-in backend.
   Uniqueness alone prevents duplicate membership but does not prevent a status change
   race. Concurrent retries/additions must produce one membership and honest outcomes.
   Agree all-or-nothing versus partial batch semantics and idempotency before shipping.
-- Counts include all stored assignments/pickups. Additions increase assigned/pending
+- Assigned/completed counts include all stored assignments/pickups; pending includes only active uncollected memberships. Additions increase assigned/pending
   equally without changing completed. Removal, cancellation/status changes, pickup
   verification and item management are outside this frontend handoff.
 

@@ -82,7 +82,7 @@ function isAssignReceipt(
     !isCount(stats.assigned) ||
     !isCount(stats.completed) ||
     !isCount(stats.pending) ||
-    stats.assigned !== stats.completed + stats.pending ||
+    stats.assigned < stats.completed + stats.pending ||
     stats.assigned < submittedIds.size
   ) {
     return false;

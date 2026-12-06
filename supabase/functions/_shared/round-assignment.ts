@@ -53,7 +53,7 @@ export function parseStats(value: unknown): AssignReceipt["stats"] | null {
     isCount(value.assigned) &&
     isCount(value.completed) &&
     isCount(value.pending) &&
-    value.assigned === value.completed + value.pending
+    value.assigned >= value.completed + value.pending
     ? { assigned: value.assigned, completed: value.completed, pending: value.pending }
     : null;
 }
