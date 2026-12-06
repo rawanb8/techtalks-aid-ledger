@@ -64,7 +64,7 @@ UPDATE public.beneficiaries SET status='inactive' WHERE id='f1291000-0000-4000-8
 UPDATE public.beneficiaries SET status='duplicate' WHERE id='f1291000-0000-4000-8000-000000000002';
 INSERT INTO aid129_receipts SELECT 'history',public.assign_round_households((SELECT (data->'round'->>'id')::uuid FROM aid129_receipts WHERE label='main'),ARRAY['f1291000-0000-4000-8000-000000000001','f1291000-0000-4000-8000-000000000002']::uuid[],'f1290000-0000-4000-8000-000000000001');
 SELECT is((SELECT (data->>'already_assigned_count')::int FROM aid129_receipts WHERE label='history'),2,'existing inactive/duplicate memberships remain no-ops');
-SELECT is((SELECT data->'stats' FROM aid129_receipts WHERE label='history'),'{"assigned":2,"completed":1,"pending":1}'::jsonb,'counts include historical memberships and pickups');
+SELECT is((SELECT data->'stats' FROM aid129_receipts WHERE label='history'),'{"assigned":2,"completed":1,"pending":0}'::jsonb,'history retained but duplicate without pickup is not pending');
 SELECT results_eq('SELECT * FROM public.round_beneficiaries ORDER BY id','SELECT * FROM aid131_history_before ORDER BY id','repeated assignments preserve identity and timestamp of every existing row');
 SELECT results_eq('SELECT * FROM public.pickups ORDER BY id','SELECT * FROM aid129_pickup_before ORDER BY id','pickup identity and timestamps remain unchanged');
 SELECT is((SELECT jsonb_array_length(data->'assignments') FROM aid129_receipts WHERE label='history'),0,'no assignment row replaced for no-ops');

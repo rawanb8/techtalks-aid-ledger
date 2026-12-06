@@ -106,7 +106,7 @@ export function parseCreateReceipt(value: unknown): CreateReceipt | null {
     !count(s.assigned) ||
     !count(s.completed) ||
     !count(s.pending) ||
-    s.assigned !== s.completed + s.pending ||
+    s.assigned < s.completed + s.pending ||
     value.added_count !== value.assignments.length
   )
     return null;

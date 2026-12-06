@@ -118,7 +118,12 @@ function LiveAssignmentWorkspace({
         Back to round
       </ActionLink>
       <BeneficiaryAssignment
-        round={{ ...data.round, assigned: data.stats.assigned, completed: data.stats.completed }}
+        round={{
+          ...data.round,
+          assigned: data.stats.assigned,
+          completed: data.stats.completed,
+          pending: data.stats.pending,
+        }}
         assignedIds={assignedIds}
         beneficiaries={records}
         onCancel={back}

@@ -25,7 +25,7 @@ export function DistributionDetails({
         {[
           { label: "Assigned households", value: round.assigned },
           { label: "Completed pickups", value: round.completed },
-          { label: "Pending pickups", value: round.assigned - round.completed },
+          { label: "Pending pickups", value: round.pending ?? round.assigned - round.completed },
         ].map((stat) => (
           <div key={stat.label}>
             <dt className="text-xs text-ink-muted sm:text-sm">{stat.label}</dt>

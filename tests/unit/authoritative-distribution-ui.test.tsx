@@ -145,13 +145,13 @@ describe("authoritative distribution detail", () => {
     const authorized: RoundAssignmentPage = {
       ...page([assignment], 53, 2, 25),
       pickupVisibility: "complete",
-      pickupTotals: { completed: 26, pending: 27 },
+      pickupTotals: { completed: 26, pending: 25 },
     };
     client.assignments.mockResolvedValueOnce(authorized);
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByText("Pending pickup")).toBeVisible();
+    expect(await screen.findByText("Ineligible for pickup")).toBeVisible();
     expect(screen.getByText("26")).toBeVisible();
-    expect(screen.getByText("27")).toBeVisible();
+    expect(screen.getByText("25")).toBeVisible();
   });
 
   it("retries assignment failures and hides the assignment action for closed or missing rounds", async () => {

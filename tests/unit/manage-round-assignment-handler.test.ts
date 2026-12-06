@@ -71,6 +71,13 @@ describe("protected API-08 assignment", () => {
       });
     },
   );
+  it("returns collectible pending totals without dropping historical assignments", async () => {
+    const corrected = { ...receipt, stats: { assigned: 10, completed: 3, pending: 5 } };
+    deps.assign.mockResolvedValueOnce({ data: corrected, error: null });
+    const response = await post();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true, data: corrected });
+  });
   it("reports existing assignment as no-op and preserves pickup totals", async () => {
     deps.assign.mockResolvedValue({
       data: { ...receipt, assignments: [], added_count: 0, already_assigned_count: 1 },
@@ -227,7 +234,7 @@ describe("assignment receipt and defensive errors", () => {
     for (const invalid of [
       { ...receipt, replayed: false },
       { ...receipt, round: { ...receipt.round, status: "completed" } },
-      { ...receipt, stats: { assigned: 10, completed: 2, pending: 7 } },
+      { ...receipt, stats: { assigned: 10, completed: 4, pending: 7 } },
       { ...receipt, already_assigned_count: 1 },
       { ...receipt, assignments: [{ ...receipt.assignments[0], beneficiary_id: actor }] },
     ])

@@ -68,6 +68,11 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
+it("accepts picker totals with an excluded historical membership", () => {
+  const corrected = { ...page, stats: { assigned: 1, completed: 0, pending: 0 } };
+  expect(parseCandidatePage(corrected, roundId)?.stats).toEqual(corrected.stats);
+});
+
 describe("live assignment transport and candidate boundary", () => {
   function setup() {
     const getUser = vi

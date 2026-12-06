@@ -133,7 +133,11 @@ function StoredAssignments({
                   ) : (
                     <div>
                       {data.pickupVisibility === "complete"
-                        ? "Pending pickup"
+                        ? beneficiary?.status === "active"
+                          ? "Pending pickup"
+                          : beneficiary
+                            ? "Ineligible for pickup"
+                            : "Household eligibility unavailable"
                         : "Pickup status unavailable"}
                     </div>
                   )}

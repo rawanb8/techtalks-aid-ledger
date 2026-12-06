@@ -20,6 +20,8 @@ export type RoundSummary = {
   distribution_date: IsoDate;
   status: RoundStatus;
 };
+/** AID-179: historical assigned; all completed pickups; active uncollected pending.
+ * completed + pending <= assigned. Creation replays are immutable historical snapshots. */
 export type RoundStats = { assigned: number; completed: number; pending: number };
 export type AssignmentIdentity = {
   id: UUID;
