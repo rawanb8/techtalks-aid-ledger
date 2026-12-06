@@ -1,3 +1,5 @@
+import type { RoundStats } from "./round-stats.ts";
+
 /** API-05. Shared by the Edge handler and browser; contains no credentials. */
 export interface CreateDistributionRequest {
   name: string;
@@ -10,7 +12,7 @@ export interface CreateReceipt {
   already_assigned_count: number;
   rejected_count: 0;
   assignments: Array<{ id: string; round_id: string; beneficiary_id: string; assigned_at: string }>;
-  stats: { assigned: number; completed: number; pending: number };
+  stats: RoundStats;
   replayed: boolean;
 }
 export const creationErrorCodes = [
