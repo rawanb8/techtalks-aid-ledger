@@ -7,6 +7,7 @@ import {
 } from "../../../src/features/beneficiaries/BeneficiaryDirectoryLink";
 import {
   readBeneficiaries,
+  readReviewHouseholds,
   searchBeneficiaries,
   type DirectoryBeneficiary,
 } from "../../../src/features/beneficiaries/directory-api";
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   select: vi.fn(),
   order: vi.fn(),
   range: vi.fn(),
+  in: vi.fn(),
 }));
 vi.mock("../../../src/lib/supabase/browser", () => ({ getSupabaseBrowserClient: () => mocks }));
 const records: DirectoryBeneficiary[] = [
@@ -62,6 +64,46 @@ describe("authorized beneficiary directory read model", () => {
     expect(mocks.range.mock.calls).toEqual([
       [0, 499],
       [500, 999],
+    ]);
+  });
+  it.each([
+    null,
+    {},
+    [null],
+    [{ ...records[0], id: "not-a-uuid" }],
+    [{ ...records[0], family_name: null }],
+    [{ ...records[0], area: "" }],
+    [{ ...records[0], phone: 123 }],
+    [{ ...records[0], status: "pending" }],
+  ])("rejects malformed directory responses without exposing partial rows (%#)", async (data) => {
+    mocks.range.mockResolvedValueOnce({ data, error: null });
+    await expect(readBeneficiaries()).rejects.toThrow("Could not load beneficiaries");
+  });
+  it("returns only approved directory fields", async () => {
+    mocks.range.mockResolvedValueOnce({
+      data: [{ ...records[0], qr_token: "private", registered_by: "private" }],
+      error: null,
+    });
+    expect(await readBeneficiaries()).toEqual([records[0]]);
+  });
+  it.each([
+    [records[0], records[0]],
+    [records[0], records[2]],
+    [{ ...records[0], status: "pending" }, records[1]],
+  ])(
+    "rejects wrong or malformed household identities during review reconciliation (%#)",
+    async (...rows) => {
+      mocks.in.mockResolvedValueOnce({ data: rows, error: null });
+      await expect(readReviewHouseholds([records[0].id, records[1].id])).rejects.toThrow(
+        "Could not refresh household statuses",
+      );
+    },
+  );
+  it("reconciles the exact requested household set regardless of response order", async () => {
+    mocks.in.mockResolvedValueOnce({ data: [records[1], records[0]], error: null });
+    expect(await readReviewHouseholds([records[0].id, records[1].id])).toEqual([
+      records[1],
+      records[0],
     ]);
   });
   it("searches case-insensitive family names and exact UUIDs locally", () => {
@@ -134,7 +176,10 @@ describe("beneficiary directory UI", () => {
     expect(takeDirectorySearchHint()).toBe("");
     directory.unmount();
     mocks.range.mockResolvedValueOnce({
-      data: [...records, { ...records[0], id: "new-id", family_name: "Newly saved" }],
+      data: [
+        ...records,
+        { ...records[0], id: "aaaaaaaa-0000-4000-8000-000000000004", family_name: "Newly saved" },
+      ],
       error: null,
     });
     render(<BeneficiaryDirectory />);

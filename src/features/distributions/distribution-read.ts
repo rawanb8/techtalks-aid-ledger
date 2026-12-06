@@ -1,3 +1,4 @@
+import type { BeneficiaryStatus } from "../../types/beneficiary";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 import { DISTRIBUTION_STATUSES, type DistributionRound, type DistributionStatus } from "./types";
 
@@ -32,7 +33,7 @@ export interface RoundBeneficiaryAssignment {
     id: string;
     family_name: string;
     area: string;
-    status: "active" | "inactive" | "duplicate";
+    status: BeneficiaryStatus;
   } | null;
   /** Null means no pickup is visible under the current session's RLS. */
   pickup: { id: string; picked_up_at: string } | null;

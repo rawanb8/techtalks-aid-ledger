@@ -1,3 +1,4 @@
+import { isBeneficiaryStatus } from "../../types/beneficiary";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 import {
   isCount,
@@ -67,7 +68,7 @@ export function parseCandidatePage(value: unknown, roundId: string): CandidatePa
       ids.has(row.id) ||
       typeof row.family_name !== "string" ||
       typeof row.area !== "string" ||
-      !["active", "inactive", "duplicate"].includes(String(row.status)) ||
+      !isBeneficiaryStatus(row.status) ||
       typeof row.created_at !== "string" ||
       !Number.isFinite(Date.parse(row.created_at)) ||
       typeof row.pendingDuplicateReview !== "boolean" ||

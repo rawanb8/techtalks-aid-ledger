@@ -3,6 +3,8 @@
  * duplicate-review screen (AID-75). See docs/duplicate-detection.md.
  */
 import type { BeneficiaryRegistrationData } from "./beneficiary-registration";
+import type { BeneficiaryStatus } from "./beneficiary";
+export type { BeneficiaryStatus } from "./beneficiary";
 
 /** Why two households were matched. Labels for the UI are in DUPLICATE_REASON_LABELS. */
 export type DuplicateReason = "same_phone" | "same_name" | "similar_name" | "same_area";
@@ -15,7 +17,6 @@ export const DUPLICATE_REASON_LABELS: Record<DuplicateReason, string> = {
 };
 
 export type DuplicateReviewStatus = "pending" | "confirmed" | "dismissed";
-export type BeneficiaryStatus = "active" | "inactive" | "duplicate";
 export type DuplicateDecision = "confirmed" | "dismissed";
 
 /** One row of the `duplicate_review_details` view (coordinators only, via RLS). */

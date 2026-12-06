@@ -84,10 +84,18 @@ beforeEach(() => {
   mocks.range.mockResolvedValue({ data: [review, other], error: null });
   mocks.in.mockResolvedValue({
     data: [
-      { id: review.beneficiary_id, family_name: review.family_name, status: "duplicate" },
+      {
+        id: review.beneficiary_id,
+        family_name: review.family_name,
+        area: review.area,
+        phone: review.phone,
+        status: "duplicate",
+      },
       {
         id: review.matched_beneficiary_id,
         family_name: review.matched_family_name,
+        area: review.matched_area,
+        phone: review.matched_phone,
         status: "active",
       },
     ],
@@ -110,12 +118,46 @@ describe("review API adapter", () => {
       [500, 999],
     ]);
   });
+  it.each([
+    null,
+    {},
+    [null],
+    [{ ...review, review_status: "confirmed" }],
+    [{ ...review, match_reasons: null }],
+    [{ ...review, match_score: 1.5 }],
+    [{ ...review, beneficiary_status: "pending" }],
+    [{ ...review, matched_beneficiary_id: review.beneficiary_id }],
+  ])("rejects malformed or stale pending-queue responses (%#)", async (data) => {
+    mocks.range.mockResolvedValueOnce({ data, error: null });
+    await expect(readPendingReviews()).rejects.toThrow("Could not load duplicate reviews");
+  });
   it.each([401, 403, 409, 500])("handles HTTP %s without retrying the mutation", async (status) => {
     mocks.invoke.mockResolvedValueOnce(response(status));
     expect(
       await reviewDuplicate({ review_id: review.review_id, decision: "confirmed" }),
     ).toMatchObject({ success: false, conflict: status === 409 });
     expect(mocks.invoke).toHaveBeenCalledOnce();
+  });
+  it.each([
+    { ...result, reviewed_at: "not-a-date" },
+    { ...result, beneficiary_id: "not-a-uuid" },
+    { ...result, matched_beneficiary_id: result.beneficiary_id },
+    { ...result, beneficiary_status: "active" },
+    { ...result, matched_status: "duplicate" },
+  ])("does not confirm an invalid decision receipt (%#)", async (data) => {
+    mocks.invoke.mockResolvedValueOnce(response(200, { success: true, data }));
+    expect(
+      await reviewDuplicate({ review_id: review.review_id, decision: "confirmed" }),
+    ).toMatchObject({ success: false });
+    expect(mocks.invoke).toHaveBeenCalledOnce();
+  });
+  it("does not confirm a dismissal that claims a changed household status", async () => {
+    mocks.invoke.mockResolvedValueOnce(
+      response(200, { success: true, data: { ...result, status: "dismissed" } }),
+    );
+    expect(
+      await reviewDuplicate({ review_id: review.review_id, decision: "dismissed" }),
+    ).toMatchObject({ success: false });
   });
   it("rejects malformed or mismatched success receipts", async () => {
     mocks.invoke.mockResolvedValueOnce(
@@ -183,10 +225,18 @@ describe("coordinator review UI", () => {
       });
       mocks.in.mockResolvedValueOnce({
         data: [
-          { id: review.beneficiary_id, family_name: review.family_name, status },
+          {
+            id: review.beneficiary_id,
+            family_name: review.family_name,
+            area: review.area,
+            phone: review.phone,
+            status,
+          },
           {
             id: review.matched_beneficiary_id,
             family_name: review.matched_family_name,
+            area: review.matched_area,
+            phone: review.matched_phone,
             status: "active",
           },
         ],
@@ -258,6 +308,10 @@ describe("coordinator review UI", () => {
     mocks.range.mockRejectedValueOnce(new Error("offline"));
     fireEvent.click(within(firstCard()).getByRole("button", { name: "Confirm duplicate" }));
     expect(await screen.findByText("Could not refresh duplicate reviews")).toBeVisible();
+    expect(screen.queryByText(/Duplicate confirmed/)).toBeNull();
+    expect(
+      await screen.findByText(/queue refresh failed after the decision request/),
+    ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Confirm duplicate" })).toBeNull();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Refresh reviews" })).toBeEnabled(),
