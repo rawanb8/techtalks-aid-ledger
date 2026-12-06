@@ -305,18 +305,23 @@ describe("protected distribution creation", () => {
     expect(crypto.randomUUID).toHaveBeenCalledOnce();
   });
 
-  it("refuses to retry when the stored pending marker disappears", async () => {
-    create.mockResolvedValueOnce({ outcome: "unknown" });
-    render(screenFor());
-    fireEvent.click(await fillAndReview());
-    const retry = await screen.findByRole("button", { name: "Retry same creation" });
-    sessionStorage.removeItem(storageKey);
-    fireEvent.click(retry);
+  it.each([null, roundId, "malformed-marker"])(
+    "refuses to retry when the pending marker changes to %s",
+    async (marker) => {
+      create.mockResolvedValueOnce({ outcome: "unknown" });
+      render(screenFor());
+      fireEvent.click(await fillAndReview());
+      const retry = await screen.findByRole("button", { name: "Retry same creation" });
+      if (marker === null) sessionStorage.removeItem(storageKey);
+      else sessionStorage.setItem(storageKey, marker);
+      fireEvent.click(retry);
 
-    expect(await screen.findByText(/reconcile it against stored rounds/i)).toBeVisible();
-    expect(create).toHaveBeenCalledOnce();
-    expect(crypto.randomUUID).toHaveBeenCalledOnce();
-  });
+      expect(await screen.findByText(/reconcile it against stored rounds/i)).toBeVisible();
+      expect(create).toHaveBeenCalledOnce();
+      expect(crypto.randomUUID).toHaveBeenCalledOnce();
+      expect(sessionStorage.getItem(storageKey)).toBe(marker);
+    },
+  );
 
   it("isolates an unresolved attempt from a different coordinator", async () => {
     create.mockResolvedValueOnce({ outcome: "unknown" });

@@ -66,14 +66,29 @@ describe("protected API-05", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
   it("accepts a past date and canonicalizes eligible IDs before one atomic call", async () => {
-    await post({
+    const assigned = {
+      ...receipt,
+      round: { ...receipt.round, distribution_date: "0001-01-01" },
+      added_count: 1,
+      assignments: [
+        { id: actor, round_id: id, beneficiary_id: id, assigned_at: "2026-12-06T10:00:00Z" },
+      ],
+      stats: { assigned: 1, completed: 0, pending: 1 },
+    };
+    deps.create.mockResolvedValue({ data: assigned, error: null });
+    const response = await post({
       ...input,
       distribution_date: "0001-01-01",
       beneficiary_ids: [id.toUpperCase(), id],
     });
-    expect(deps.create.mock.calls[0][0]).toMatchObject({
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ success: true, data: assigned });
+    expect(deps.create).toHaveBeenCalledExactlyOnceWith({
+      p_name: input.name,
       p_distribution_date: "0001-01-01",
       p_beneficiary_ids: [id],
+      p_actor: actor,
+      p_idempotency_key: key,
     });
   });
   it("returns 200 for an immutable replay", async () => {
@@ -108,7 +123,12 @@ describe("protected API-05", () => {
     null,
     [],
   ])("rejects invalid input without invoking the RPC (%#)", async (body) => {
-    expect((await post(body)).status).toBe(400);
+    const response = await post(body);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      success: false,
+      error: { code: "INVALID_INPUT" },
+    });
     expect(deps.create).not.toHaveBeenCalled();
   });
   it.each(["", "not-a-uuid"])("requires UUID key (%s)", async (value) => {
@@ -136,13 +156,21 @@ describe("protected API-05", () => {
   });
   it.each([null, "volunteer"])("rejects missing profile/volunteer (%s)", async (role) => {
     deps.findStaff.mockResolvedValue({ data: role ? { role } : null, error: null });
-    expect((await post()).status).toBe(403);
+    const response = await post();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
     expect(deps.create).not.toHaveBeenCalled();
   });
   it.each(["", "Basic token", "Bearer first second"])(
     "rejects absent/invalid authorization (%s)",
     async (Authorization) => {
-      expect((await post(input, { Authorization })).status).toBe(401);
+      const response = await post(input, { Authorization });
+      expect(response.status).toBe(401);
+      expect(await response.json()).toMatchObject({
+        success: false,
+        error: { code: "SIGN_IN_REQUIRED" },
+      });
+      expect(deps.create).not.toHaveBeenCalled();
       expect(deps.verifyUser).not.toHaveBeenCalled();
     },
   );
