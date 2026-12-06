@@ -150,7 +150,10 @@ const coordinatorPages = [
     distributionHref(storedRoundId),
     () => DistributionDetailsPage({ params: Promise.resolve({ roundId: storedRoundId }) }),
   ],
-  [assignmentHref(storedRoundId), DistributionAssignmentPage],
+  [
+    assignmentHref(storedRoundId),
+    () => DistributionAssignmentPage({ params: Promise.resolve({ roundId: storedRoundId }) }),
+  ],
   [ROUTES.reports, ReportsPage],
 ] as const;
 
