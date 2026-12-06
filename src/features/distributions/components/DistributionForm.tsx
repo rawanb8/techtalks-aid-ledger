@@ -31,19 +31,16 @@ export function DistributionForm({
 }: DistributionFormProps) {
   const [errors, setErrors] = useState<DistributionErrors>({});
   const submitted = useRef(false);
-<<<<<<< HEAD
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Beirut",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
-=======
   const validate = protectedCreation ? validateProtectedDistribution : validateDistribution;
   const nameHint = protectedCreation
     ? "Use at least two non-whitespace characters and at most 150 after normalization."
     : "Use 2 to 150 characters. Names may be reused.";
->>>>>>> origin/main
 
   function updateField(field: keyof DistributionFields, value: string) {
     const nextFields = { ...fields, [field]: value };

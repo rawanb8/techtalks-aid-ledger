@@ -181,8 +181,12 @@ describe("creation attempt lifecycle", () => {
 });
 describe("browser protected transport", () => {
   const getUser = vi.fn();
+  const getSession = vi.fn().mockResolvedValue({
+    data: { session: { user: { id: actor }, access_token: "test-access-token" } },
+    error: null,
+  });
   const invoke = vi.fn();
-  const client = { auth: { getUser }, functions: { invoke } };
+  const client = { auth: { getUser, getSession }, functions: { invoke } };
   const transport = createCreationTransport(
     () =>
       client as unknown as ReturnType<
@@ -201,7 +205,7 @@ describe("browser protected transport", () => {
       expect((await transport.submit(actor, id, input)).replayed).toBe(status === 200);
       expect(invoke).toHaveBeenCalledWith("create-distribution", {
         body: input,
-        headers: { "Idempotency-Key": id },
+        headers: { "Idempotency-Key": id, Authorization: "Bearer test-access-token" },
       });
     },
   );

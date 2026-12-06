@@ -16,15 +16,10 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   return (
     <AppShell role={role} user={user} sessionActions={<LogoutButton />}>
       {role === "coordinator" ? (
-<<<<<<< HEAD
         <DistributionSessionProvider key={user.email ?? user.name} live>
-          {children}
-=======
-        <DistributionSessionProvider key={user.email ?? user.name}>
           <DistributionCreationProvider key={userId} coordinatorId={userId}>
             {children}
           </DistributionCreationProvider>
->>>>>>> origin/main
         </DistributionSessionProvider>
       ) : (
         children

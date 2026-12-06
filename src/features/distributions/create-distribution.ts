@@ -55,9 +55,22 @@ export function createCreationTransport(getClient = getSupabaseBrowserClient) {
       let data: unknown;
       let status: number | undefined;
       try {
+        const session = await getClient().auth.getSession();
+        if (
+          session.error ||
+          session.data.session?.user.id !== actor ||
+          !session.data.session.access_token
+        )
+          throw new CreationFailure({
+            code: "SIGN_IN_REQUIRED",
+            message: "Return to your original coordinator account to reconcile this request.",
+          });
         const result = await getClient().functions.invoke("create-distribution", {
           body: input,
-          headers: { "Idempotency-Key": key },
+          headers: {
+            "Idempotency-Key": key,
+            Authorization: `Bearer ${session.data.session.access_token}`,
+          },
         });
         data = result.data;
         if (result.error) {
@@ -81,6 +94,20 @@ export function createCreationTransport(getClient = getSupabaseBrowserClient) {
         creationErrorCodes.includes(data.error.code as CreationError["code"])
       ) {
         const code = data.error.code as CreationError["code"];
+        const errorStatuses: Record<CreationError["code"], number> = {
+          INVALID_INPUT: 400,
+          SIGN_IN_REQUIRED: 401,
+          FORBIDDEN: 403,
+          METHOD_NOT_ALLOWED: 405,
+          HOUSEHOLDS_NOT_ELIGIBLE: 409,
+          IDEMPOTENCY_KEY_REUSED: 409,
+          PAYLOAD_TOO_LARGE: 413,
+          RATE_LIMITED: 429,
+          INTERNAL: 500,
+          SERVICE_UNAVAILABLE: 503,
+        };
+        // A mismatched envelope is not proof that the transaction was rejected.
+        if (status !== errorStatuses[code]) throw unknownOutcome();
         // Messages are local; never render arbitrary upstream diagnostics.
         const messages: Record<CreationError["code"], string> = {
           INVALID_INPUT: "Review the name, date and selected households.",
@@ -189,7 +216,24 @@ export class CreationController {
     const attempt = this.attempt;
     try {
       // Persist only an opaque UUID before dispatch. Storage failure prevents dispatch.
-      this.storage().setItem(this.marker(), attempt.key);
+      const storage = this.storage();
+      const pendingKey = storage.getItem(this.marker());
+      if (pendingKey !== null && pendingKey !== attempt.key) {
+        this.set({
+          status: "recovery",
+          message: "An earlier creation is unresolved. Reconcile it before starting another.",
+        });
+        return;
+      }
+      if (attempt.uncertain && pendingKey !== attempt.key) {
+        this.set({
+          status: "recovery",
+          message: "The pending request marker changed. Reconcile the earlier creation first.",
+        });
+        return;
+      }
+      storage.setItem(this.marker(), attempt.key);
+      if (storage.getItem(this.marker()) !== attempt.key) throw new Error("Marker not persisted");
     } catch {
       if (!attempt.uncertain) this.attempt = undefined;
       this.set({

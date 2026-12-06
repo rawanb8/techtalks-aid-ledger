@@ -15,8 +15,6 @@ import { HouseholdPicker } from "./HouseholdPicker";
 type SharedProps = {
   round: DistributionRoundPreview;
   assignedIds: readonly string[];
-<<<<<<< HEAD
-  beneficiaries?: readonly DemoBeneficiary[];
   renderPicker?: (props: {
     selectedIds: ReadonlySet<string>;
     onSelectionChange: (ids: ReadonlySet<string>) => void;
@@ -24,30 +22,11 @@ type SharedProps = {
   }) => ReactNode;
   onReconcile?: (ids: readonly string[]) => Promise<{ assignedIds: string[] }>;
 
-=======
->>>>>>> origin/main
   onCancel: () => void;
 };
 
 type SubmitProps =
   | { onConfirm: (ids: string[]) => void; submitAssignments?: never }
-<<<<<<< HEAD
-  | { onConfirm?: never; submitAssignments: SubmitAssignments }
-);
-export function BeneficiaryAssignment({
-  round,
-  assignedIds,
-  beneficiaries = MOCK_BENEFICIARIES,
-  onConfirm,
-  submitAssignments,
-  onCancel,
-  renderPicker,
-  onReconcile,
-}: BeneficiaryAssignmentProps) {
-  const [reconciling, setReconciling] = useState(false);
-  const [reconciliationError, setReconciliationError] = useState(false);
-  const reconcileLock = useRef(false);
-=======
   | { onConfirm?: never; submitAssignments: SubmitAssignments };
 type DataProps =
   | { mode?: "preview"; beneficiaries?: readonly DemoBeneficiary[]; onRefresh?: never }
@@ -66,7 +45,19 @@ function hasAuthoritativeData(
 }
 
 export function BeneficiaryAssignment(props: BeneficiaryAssignmentProps) {
-  const { round, assignedIds, beneficiaries, onConfirm, submitAssignments, onCancel } = props;
+  const {
+    round,
+    assignedIds,
+    beneficiaries,
+    onConfirm,
+    submitAssignments,
+    onCancel,
+    renderPicker,
+    onReconcile,
+  } = props;
+  const [reconciling, setReconciling] = useState(false);
+  const [reconciliationError, setReconciliationError] = useState(false);
+  const reconcileLock = useRef(false);
   const mode = props.mode ?? "preview";
   const membershipIds = useMemo(
     () => (hasAuthoritativeData(props) ? props.membershipIds : []),
@@ -77,7 +68,6 @@ export function BeneficiaryAssignment(props: BeneficiaryAssignmentProps) {
     () => beneficiaries ?? (mode === "preview" ? MOCK_BENEFICIARIES : []),
     [beneficiaries, mode],
   );
->>>>>>> origin/main
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const onAccepted = (accepted: ReadonlySet<string>) => {
     setSelectedIds((current) => new Set([...current].filter((id) => !accepted.has(id))));
@@ -98,19 +88,12 @@ export function BeneficiaryAssignment(props: BeneficiaryAssignmentProps) {
   const editable = canAssignBeneficiaries(round.status);
   const selected = useMemo(() => {
     const assigned = new Set(unavailableIds);
-<<<<<<< HEAD
-    return beneficiaries.filter(
+    return candidates.filter(
       (record) =>
         selectedIds.has(record.id) &&
         (Boolean(renderPicker) || !assignmentUnavailableReason(record, assigned)),
     );
-  }, [beneficiaries, selectedIds, unavailableIds, renderPicker]);
-=======
-    return candidates.filter(
-      (record) => selectedIds.has(record.id) && !assignmentUnavailableReason(record, assigned),
-    );
-  }, [candidates, selectedIds, unavailableIds]);
->>>>>>> origin/main
+  }, [candidates, selectedIds, unavailableIds, renderPicker]);
   useEffect(() => {
     const heading = root.current?.querySelector("h1");
     if (step === "review" || previousStep.current === step) {
@@ -222,46 +205,17 @@ export function BeneficiaryAssignment(props: BeneficiaryAssignmentProps) {
             meta={`${formatDistributionDate(round.distribution_date)} · ${round.assigned} households already assigned`}
             className="mb-6 [&>div]:min-w-0 [&_h1]:break-words [&_h1]:text-3xl [&_p]:break-words"
           />
-<<<<<<< HEAD
           {renderPicker ? (
             renderPicker({ selectedIds, onSelectionChange: setSelectedIds, actions })
           ) : (
             <HouseholdPicker
-              beneficiaries={beneficiaries}
+              beneficiaries={candidates}
               assignedIds={unavailableIds}
               selectedIds={selectedIds}
               onSelectionChange={setSelectedIds}
               actions={actions}
             />
           )}
-=======
-          <HouseholdPicker
-            beneficiaries={candidates}
-            assignedIds={unavailableIds}
-            selectedIds={selectedIds}
-            onSelectionChange={setSelectedIds}
-            actions={
-              <>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setSelectedIds(new Set());
-                    onCancel();
-                  }}
-                >
-                  Back to round
-                </Button>
-                <Button
-                  data-review-assignments
-                  disabled={!selected.length}
-                  onClick={() => setStep("review")}
-                >
-                  Review assignments
-                </Button>
-              </>
-            }
-          />
->>>>>>> origin/main
         </div>
       )}
     </div>
