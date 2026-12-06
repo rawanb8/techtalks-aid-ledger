@@ -1,12 +1,34 @@
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
-import type { BeneficiaryStatus } from "../../types/duplicate-review";
+import { isBeneficiaryStatus, type DirectoryBeneficiary } from "../../types/beneficiary";
+export type { DirectoryBeneficiary } from "../../types/beneficiary";
 
-export interface DirectoryBeneficiary {
-  id: string;
-  family_name: string;
-  area: string;
-  phone: string | null;
-  status: BeneficiaryStatus;
+function parseHouseholds(data: unknown): DirectoryBeneficiary[] | null {
+  if (!Array.isArray(data)) return null;
+  const records: DirectoryBeneficiary[] = [];
+  for (const row of data) {
+    if (
+      !row ||
+      typeof row !== "object" ||
+      Array.isArray(row) ||
+      typeof row.id !== "string" ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.id) ||
+      typeof row.family_name !== "string" ||
+      !row.family_name.trim() ||
+      typeof row.area !== "string" ||
+      !row.area.trim() ||
+      (row.phone !== null && typeof row.phone !== "string") ||
+      !isBeneficiaryStatus(row.status)
+    )
+      return null;
+    records.push({
+      id: row.id,
+      family_name: row.family_name,
+      area: row.area,
+      phone: row.phone,
+      status: row.status,
+    });
+  }
+  return records;
 }
 
 const fields = "id, family_name, area, phone, status";
@@ -23,10 +45,11 @@ export async function readBeneficiaries(): Promise<DirectoryBeneficiary[]> {
       .order("created_at", { ascending: false })
       .order("id")
       .range(offset, offset + 499);
-    if (error || !data)
+    const page = parseHouseholds(data);
+    if (error || !page)
       throw new Error("Could not load beneficiaries. Please refresh and try again.");
-    records.push(...(data as DirectoryBeneficiary[]));
-    if (data.length < 500) return records;
+    records.push(...page);
+    if (page.length < 500) return records;
   }
 }
 
@@ -35,10 +58,18 @@ export async function readReviewHouseholds(ids: string[]): Promise<DirectoryBene
     .from("beneficiaries")
     .select(fields)
     .in("id", ids);
-  if (error || !data || data.length !== new Set(ids).size) {
+  const records = parseHouseholds(data);
+  const expected = new Set(ids);
+  if (
+    error ||
+    !records ||
+    records.length !== expected.size ||
+    new Set(records.map((row) => row.id)).size !== expected.size ||
+    records.some((row) => !expected.has(row.id))
+  ) {
     throw new Error("Could not refresh household statuses.");
   }
-  return data as DirectoryBeneficiary[];
+  return records;
 }
 
 export function searchBeneficiaries(records: DirectoryBeneficiary[], search: string) {

@@ -1,3 +1,4 @@
+import type { BeneficiaryStatus } from "../../types/beneficiary";
 import type { BeneficiaryRegistrationRequest } from "../../types/beneficiary-registration";
 
 export const DISTRIBUTION_STATUSES = ["planned", "active", "completed", "cancelled"] as const;
@@ -25,7 +26,7 @@ export interface DemoBeneficiary extends Pick<
   "family_name" | "area"
 > {
   id: string;
-  status: "active" | "inactive" | "duplicate";
+  status: BeneficiaryStatus;
   pendingDuplicateReview?: boolean;
   created_at?: string;
 }

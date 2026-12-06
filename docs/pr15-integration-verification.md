@@ -1,5 +1,9 @@
 # PR #15: duplicate reviews and registration recovery
 
+Current AID-113/AID-114 completion and verification:
+[6 December review](AID-113-114-integration-review.md). The results below describe
+the earlier PR.
+
 Implementation date: 5 December 2026 (Asia/Beirut).
 Branch: `feature/AID-112-navigation-integration`.
 

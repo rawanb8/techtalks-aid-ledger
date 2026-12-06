@@ -132,7 +132,11 @@ for (const width of [360, 390, 768, 1024, 1440]) {
       ),
     ).toEqual([]);
     await page.getByRole("link", { name: "Back to distributions" }).click();
+    // The authoritative list is paginated and sorted by date. The new round
+    // need not be on its first page; search across the stored list to verify it.
+    await page.getByRole("searchbox", { name: "Search rounds" }).fill(name);
     await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name, exact: true })).toHaveCount(1);
   });
 }
 
@@ -154,9 +158,7 @@ test("lost commit response retains the original key and replays safely", async (
   await page.goto(ROUTES.newDistribution);
   await fillDetails(page, "Synthetic uncertain round");
   await page.getByRole("button", { name: "Create empty round", exact: true }).click();
-  await expect(
-    page.getByText("Creation could not be confirmed", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Creation could not be confirmed", { exact: true })).toBeVisible();
   const replay = page.waitForResponse(
     (res) => res.url().endsWith("/functions/v1/create-distribution") && res.status() === 200,
   );
@@ -296,7 +298,7 @@ test("a rejected retry cannot unlock a fresh creation after an unknown response"
   await expect(page.getByRole("link", { name: "Recover protected plan" })).toHaveCount(1);
 });
 
-test("stored detail navigation preserves whole-round counts and gates assignment writes", async ({
+test("stored detail navigation preserves whole-round counts and opens protected assignment", async ({
   page,
 }) => {
   await page.getByRole("link", { name: storedRoundName }).click();
@@ -306,7 +308,10 @@ test("stored detail navigation preserves whole-round counts and gates assignment
     "aria-current",
     "page",
   );
-  await expect(page.getByRole("link", { name: "Assign beneficiaries" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Assign beneficiaries" })).toHaveAttribute(
+    "href",
+    assignmentHref(storedRoundId),
+  );
   await count(page, "Assigned households", 27);
   await count(page, "Completed pickups", 2);
   await count(page, "Pending pickups", 25);
@@ -324,8 +329,14 @@ test("stored detail navigation preserves whole-round counts and gates assignment
   await page.goForward();
   await count(page, "Assigned households", 27);
   await page.goto(assignmentHref(storedRoundId));
-  await expect(page.getByRole("heading", { name: "Assignment unavailable" })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Search households" })).toHaveCount(0);
+  await expect(page.getByRole("searchbox", { name: "Search households" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm assignments", exact: true })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "Back to round", exact: true }).click();
+  await expect(page).toHaveURL(distributionHref(storedRoundId));
+  await count(page, "Assigned households", 27);
+  await count(page, "Completed pickups", 2);
   await page.getByRole("link", { name: "Back to distributions" }).click();
   await expect(page.getByRole("link", { name: storedRoundName })).toBeVisible();
 });
@@ -550,7 +561,9 @@ test("authoritative list filters, sorts and pages stored rounds", async ({ page 
   const search = page.getByRole("searchbox", { name: "Search rounds" });
   const pagination = page.getByRole("navigation", { name: "Distribution rounds pagination" });
   await expect(pagination.getByRole("status")).toHaveText(/of 17 rounds/);
-  await expect(page.locator(`a[href="${ROUTES.newDistribution}"]`)).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Create distribution round", exact: true }),
+  ).toHaveAttribute("href", ROUTES.newDistribution);
   await pagination.getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("link", { name: "Stored supply round 16" })).toBeVisible();
   await expect(page.getByRole("link", { name: storedRoundName })).toHaveCount(0);

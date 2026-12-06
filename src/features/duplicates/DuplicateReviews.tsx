@@ -41,9 +41,12 @@ export function DuplicateReviews() {
     setReviews([]);
     try {
       const records = await readPendingReviews();
-      if (current === generation.current) setReviews(records);
+      if (current !== generation.current) return false;
+      setReviews(records);
+      return true;
     } catch {
       if (current === generation.current) setLoadError(true);
+      return false;
     } finally {
       if (current === generation.current) setLoading(false);
     }
@@ -65,10 +68,17 @@ export function DuplicateReviews() {
     try {
       const result = await reviewDuplicate({ review_id: review.review_id, decision });
       // Re-query all remaining warnings; resolving one pair never clears the others.
-      const [, currentHouseholds] = await Promise.all([
+      const [queueRefreshed, currentHouseholds] = await Promise.all([
         refresh(),
         readReviewHouseholds([review.beneficiary_id, review.matched_beneficiary_id]),
       ]);
+      if (!queueRefreshed) {
+        setNotice({
+          tone: "danger",
+          text: "The queue refresh failed after the decision request. Refresh the queue before taking another action.",
+        });
+        return;
+      }
       setHouseholds(currentHouseholds);
       setNotice(
         result.success
