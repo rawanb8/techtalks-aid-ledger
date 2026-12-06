@@ -24,6 +24,7 @@ Deno.test({
       for (const scenario of [
         "competing",
         "completed",
+        "cancelled",
         "inactive",
         "duplicate",
         "abort",
@@ -32,6 +33,13 @@ Deno.test({
           roundId = crypto.randomUUID();
         await db`insert into public.beneficiaries(id,family_name,area,registered_by) values (${household}, 'AID129 Synthetic Family', 'Test area', ${actor})`;
         await db`insert into public.distribution_rounds(id,name,distribution_date,status,created_by) values (${roundId}, ${`AID129 ${scenario} ${roundId}`}, '2026-12-10', 'active', ${actor})`;
+        const historyHousehold = crypto.randomUUID();
+        await db`insert into public.beneficiaries(id,family_name,area,registered_by) values (${historyHousehold}, 'AID131 Historical Family', 'Test area', ${actor})`;
+        const [history] =
+          await db`insert into public.round_beneficiaries(round_id,beneficiary_id) values (${roundId},${historyHousehold}) returning *`;
+        const [pickup] =
+          await db`insert into public.pickups(round_beneficiary_id,verified_by) values (${history.id},${actor}) returning *`;
+        let insertedId = "";
         let release!: () => void, ready!: () => void;
         const gate = new Promise<void>((resolve) => {
             release = resolve;
@@ -41,10 +49,12 @@ Deno.test({
           });
         const first = a
           .begin(async (tx) => {
-            if (scenario === "competing" || scenario === "abort")
-              await tx`select public.assign_round_households(${roundId}::uuid,array[${household}::uuid],${actor}::uuid)`;
-            else if (scenario === "completed")
-              await tx`update public.distribution_rounds set status='completed' where id=${roundId}`;
+            if (scenario === "competing" || scenario === "abort") {
+              const [row] =
+                await tx`select public.assign_round_households(${roundId}::uuid,array[${household}::uuid],${actor}::uuid) as receipt`;
+              insertedId = row.receipt.assignments[0].id;
+            } else if (scenario === "completed" || scenario === "cancelled")
+              await tx`update public.distribution_rounds set status=${scenario} where id=${roundId}`;
             else await tx`update public.beneficiaries set status=${scenario} where id=${household}`;
             ready();
             await gate;
@@ -85,8 +95,10 @@ Deno.test({
         }
         const firstError = await first;
         if (scenario !== "abort" && firstError) throw firstError;
+        if (scenario === "abort" && firstError?.message !== "Intentional synthetic abort")
+          throw new Error("Expected the first assignment transaction to abort");
         const outcome = await second;
-        if (["completed", "inactive", "duplicate"].includes(scenario)) {
+        if (["completed", "cancelled", "inactive", "duplicate"].includes(scenario)) {
           if (outcome.error?.code !== "AL409")
             throw new Error("State/eligibility race did not reject atomically");
         } else {
@@ -97,11 +109,31 @@ Deno.test({
             receipt.already_assigned_count !== (scenario === "competing" ? 1 : 0)
           )
             throw new Error("Incorrect competing assignment outcome");
+          if (
+            receipt.stats.assigned !== 2 ||
+            receipt.stats.completed !== 1 ||
+            receipt.stats.pending !== 1
+          )
+            throw new Error("Concurrent receipt lost historical pickup totals");
+          if (scenario === "abort" && receipt.assignments[0].id === insertedId)
+            throw new Error("Rolled-back assignment identity survived");
         }
         const [stored] =
           await db`select count(*)::int as total from public.round_beneficiaries where round_id=${roundId}`;
-        if (stored.total !== (["competing", "abort"].includes(scenario) ? 1 : 0))
+        if (stored.total !== (["competing", "abort"].includes(scenario) ? 2 : 1))
           throw new Error("Incorrect committed membership count");
+        const [membership] =
+          await db`select id from public.round_beneficiaries where round_id=${roundId} and beneficiary_id=${household}`;
+        if (scenario === "competing" && membership?.id !== insertedId)
+          throw new Error("Competing request replaced the committed assignment identity");
+        const [storedHistory] =
+          await db`select * from public.round_beneficiaries where id=${history.id}`;
+        const [storedPickup] = await db`select * from public.pickups where id=${pickup.id}`;
+        if (
+          JSON.stringify(storedHistory) !== JSON.stringify(history) ||
+          JSON.stringify(storedPickup) !== JSON.stringify(pickup)
+        )
+          throw new Error("Concurrent operation changed historical assignment or pickup");
       }
     } finally {
       connectionA?.release();

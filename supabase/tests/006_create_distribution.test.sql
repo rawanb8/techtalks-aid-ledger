@@ -53,6 +53,8 @@ SELECT is((SELECT data FROM aid127_receipts WHERE label='main')->'assignments'->
 SELECT is(((SELECT data FROM aid127_receipts WHERE label='main')->>'rejected_count')::int, 0, 'success contains rejected_count zero');
 SELECT is((SELECT data->'stats' FROM aid127_receipts WHERE label='main'), '{"assigned":2,"completed":0,"pending":2}'::jsonb, 'initial receipt totals match persisted memberships');
 SELECT is((SELECT data->'assignments'->0->>'id' FROM aid127_receipts WHERE label='main'), (SELECT rb.id::text FROM public.round_beneficiaries rb WHERE rb.round_id=(SELECT (data->'round'->>'id')::uuid FROM aid127_receipts WHERE label='main') AND rb.beneficiary_id='f1271000-0000-4000-8000-000000000001'), 'assignment identity is the persisted row ID');
+SELECT is((SELECT jsonb_build_object('id',id,'name',name,'distribution_date',distribution_date,'status',status) FROM public.distribution_rounds WHERE id=(SELECT (data->'round'->>'id')::uuid FROM aid127_receipts WHERE label='main')),(SELECT data->'round' FROM aid127_receipts WHERE label='main'),'entire round receipt matches persisted summary');
+SELECT is((SELECT jsonb_agg(to_jsonb(rb) ORDER BY beneficiary_id) FROM public.round_beneficiaries rb WHERE round_id=(SELECT (data->'round'->>'id')::uuid FROM aid127_receipts WHERE label='main')),(SELECT data->'assignments' FROM aid127_receipts WHERE label='main'),'all initial assignment identities and timestamps match persisted rows');
 SELECT throws_ok($test$SELECT public.create_distribution_round('AID127 Bad Batch',DATE '2026-12-10',ARRAY['f1271000-0000-4000-8000-000000000003','f1271000-0000-4000-8000-000000000014']::uuid[],'f1270000-0000-4000-8000-000000000001','f1272000-0000-4000-8000-000000000005')$test$, 'AL409', NULL, 'ineligible member rejects entire create');
 SELECT is((SELECT count(*) FROM public.distribution_rounds WHERE name='AID127 Bad Batch'), 0::bigint, 'no orphan round after rejected batch');
 SELECT is((SELECT count(*) FROM private.request_keys WHERE actor='f1270000-0000-4000-8000-000000000001' AND idempotency_key='f1272000-0000-4000-8000-000000000005'), 0::bigint, 'failed create rolls back key claim');
@@ -102,5 +104,24 @@ SELECT throws_ok($test$SELECT public.create_distribution_round('AID128 No Actor'
 INSERT INTO public.users(id,full_name,role) VALUES ('f1270000-0000-4000-8000-000000000003','AID128 Second Coordinator','coordinator');
 INSERT INTO aid127_receipts(label,data) SELECT 'otheractor',public.create_distribution_round('AID128 Other Actor',DATE '2026-12-10','{}'::uuid[],'f1270000-0000-4000-8000-000000000003','f1272000-0000-4000-8000-000000000004');
 SELECT isnt((SELECT data->'round'->>'id' FROM aid127_receipts WHERE label='otheractor'), (SELECT data->'round'->>'id' FROM aid127_receipts WHERE label='main'), 'identical key is independently scoped to actor');
+-- AID-131: a failure after assignments are inserted rolls back round, key and rows.
+CREATE TEMP TABLE aid131_rounds_before ON COMMIT DROP AS SELECT * FROM public.distribution_rounds;
+CREATE TEMP TABLE aid131_assignments_before ON COMMIT DROP AS SELECT * FROM public.round_beneficiaries;
+CREATE TEMP TABLE aid131_keys_before ON COMMIT DROP AS SELECT * FROM private.request_keys;
+CREATE TEMP TABLE aid131_pickups_before ON COMMIT DROP AS SELECT * FROM public.pickups;
+CREATE FUNCTION pg_temp.aid131_abort_creation() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'Synthetic post-insert failure' USING ERRCODE='P0131';
+END $fn$;
+CREATE TRIGGER aid131_abort_creation AFTER INSERT ON public.round_beneficiaries
+FOR EACH STATEMENT EXECUTE FUNCTION pg_temp.aid131_abort_creation();
+SELECT throws_ok($$SELECT public.create_distribution_round('AID131 Rollback',DATE '2026-12-10',ARRAY['f1271000-0000-4000-8000-000000000003']::uuid[],'f1270000-0000-4000-8000-000000000001','f1312000-0000-4000-8000-000000000001')$$,'P0131',NULL,'post-insert failure aborts creation');
+SELECT results_eq('SELECT * FROM public.distribution_rounds ORDER BY id','SELECT * FROM aid131_rounds_before ORDER BY id','failed creation restores rounds exactly');
+SELECT results_eq('SELECT * FROM public.round_beneficiaries ORDER BY id','SELECT * FROM aid131_assignments_before ORDER BY id','failed creation restores assignments exactly');
+SELECT results_eq('SELECT * FROM private.request_keys ORDER BY actor,idempotency_key','SELECT * FROM aid131_keys_before ORDER BY actor,idempotency_key','failed creation restores key claims and receipts exactly');
+SELECT results_eq('SELECT * FROM public.pickups ORDER BY id','SELECT * FROM aid131_pickups_before ORDER BY id','failed creation preserves historical pickups exactly');
+DROP TRIGGER aid131_abort_creation ON public.round_beneficiaries;
+INSERT INTO aid127_receipts SELECT 'postinsert-retry',public.create_distribution_round('AID131 Rollback',DATE '2026-12-10',ARRAY['f1271000-0000-4000-8000-000000000003']::uuid[],'f1270000-0000-4000-8000-000000000001','f1312000-0000-4000-8000-000000000001');
+SELECT is((SELECT data->>'replayed' FROM aid127_receipts WHERE label='postinsert-retry'),'false','same key succeeds as fresh creation after post-insert rollback');
 SELECT * FROM finish();
 ROLLBACK;

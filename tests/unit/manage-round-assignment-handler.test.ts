@@ -106,7 +106,12 @@ describe("protected API-08 assignment", () => {
     { ...input, assigned_at: "2026-12-10" },
     { ...input, count: 1 },
   ])("rejects malformed, oversized, unsupported or extra fields (%#)", async (body) => {
-    expect((await post(body)).status).toBe(400);
+    const response = await post(body);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      success: false,
+      error: { code: "INVALID_INPUT" },
+    });
     expect(deps.assign).not.toHaveBeenCalled();
   });
   it("does not require or use creation idempotency keys", async () => {
@@ -116,7 +121,13 @@ describe("protected API-08 assignment", () => {
   it.each(["", "Basic token", "Bearer first second"])(
     "rejects missing/malformed bearer sessions (%s)",
     async (Authorization) => {
-      expect((await post(input, { Authorization })).status).toBe(401);
+      const response = await post(input, { Authorization });
+      expect(response.status).toBe(401);
+      expect(await response.json()).toMatchObject({
+        success: false,
+        error: { code: "SIGN_IN_REQUIRED" },
+      });
+      expect(deps.assign).not.toHaveBeenCalled();
       expect(deps.verifyUser).not.toHaveBeenCalled();
     },
   );
@@ -128,7 +139,9 @@ describe("protected API-08 assignment", () => {
   });
   it.each([null, "volunteer"])("rejects missing staff profile / volunteer (%s)", async (role) => {
     deps.findStaff.mockResolvedValue({ data: role ? { role } : null, error: null });
-    expect((await post()).status).toBe(403);
+    const response = await post();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
     expect(deps.assign).not.toHaveBeenCalled();
   });
   it("maps auth/profile service failures without exposing diagnostics", async () => {

@@ -31,6 +31,22 @@ SELECT throws_ok($$SELECT public.assign_round_households(gen_random_uuid(),ARRAY
 SELECT throws_ok($$SELECT public.assign_round_households(gen_random_uuid(),array_fill('f1291000-0000-4000-8000-000000000001'::uuid,ARRAY[1001]),'f1290000-0000-4000-8000-000000000001')$$,'AL400',NULL,'raw 1001 repeated IDs rejected before deduplication');
 SELECT throws_ok($$SELECT public.assign_round_households(gen_random_uuid(),ARRAY[['f1291000-0000-4000-8000-000000000001'::uuid,'f1291000-0000-4000-8000-000000000002'::uuid]],'f1290000-0000-4000-8000-000000000001')$$,'AL400',NULL,'nested arrays rejected');
 SELECT throws_ok($$SELECT public.assign_round_households(gen_random_uuid(),ARRAY['f1291000-0000-4000-8000-000000000001']::uuid[],'f1290000-0000-4000-8000-000000000001')$$,'AL404',NULL,'missing round rejected');
+-- AID-131: denied writes target a real writable round and cannot alter any stored row.
+CREATE TEMP TABLE aid131_memberships_before ON COMMIT DROP AS SELECT * FROM public.round_beneficiaries;
+SELECT throws_ok($$SELECT public.assign_round_households((SELECT (data->'round'->>'id')::uuid FROM aid129_receipts WHERE label='main'),ARRAY['f1291000-0000-4000-8000-000000000005']::uuid[],'f1290000-0000-4000-8000-000000000002')$$,'AL403',NULL,'volunteer rejected on existing round');
+SELECT throws_ok($$SELECT public.assign_round_households((SELECT (data->'round'->>'id')::uuid FROM aid129_receipts WHERE label='main'),ARRAY['f1291000-0000-4000-8000-000000000005']::uuid[],NULL)$$,'AL403',NULL,'missing actor rejected on existing round');
+SELECT results_eq('SELECT * FROM public.round_beneficiaries ORDER BY id','SELECT * FROM aid131_memberships_before ORDER BY id','denied requests preserve all assignment columns');
+
+-- Force a database failure after insertion, rather than during input validation.
+CREATE FUNCTION pg_temp.aid131_abort_assignment() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'Synthetic post-insert failure' USING ERRCODE='P0131';
+END $fn$;
+CREATE TRIGGER aid131_abort_assignment AFTER INSERT ON public.round_beneficiaries
+FOR EACH STATEMENT EXECUTE FUNCTION pg_temp.aid131_abort_assignment();
+SELECT throws_ok($$SELECT public.assign_round_households((SELECT (data->'round'->>'id')::uuid FROM aid129_receipts WHERE label='main'),ARRAY['f1291000-0000-4000-8000-000000000005','f1291000-0000-4000-8000-000000000006']::uuid[],'f1290000-0000-4000-8000-000000000001')$$,'P0131',NULL,'post-insert exception aborts whole assignment batch');
+SELECT results_eq('SELECT * FROM public.round_beneficiaries ORDER BY id','SELECT * FROM aid131_memberships_before ORDER BY id','post-insert failure restores assignments exactly');
+DROP TRIGGER aid131_abort_assignment ON public.round_beneficiaries;
 INSERT INTO aid129_receipts SELECT 'planned',public.assign_round_households((SELECT (data->'round'->>'id')::uuid FROM aid129_receipts WHERE label='main'),ARRAY['f1291000-0000-4000-8000-000000000001','f1291000-0000-4000-8000-000000000002','f1291000-0000-4000-8000-000000000002']::uuid[],'f1290000-0000-4000-8000-000000000001');
 SELECT is((SELECT (data->>'added_count')::int FROM aid129_receipts WHERE label='planned'),1,'one new membership on planned round');
 SELECT is((SELECT (data->>'already_assigned_count')::int FROM aid129_receipts WHERE label='planned'),1,'existing membership is no-op');
@@ -42,12 +58,14 @@ SELECT throws_ok($$SELECT public.assign_round_households((SELECT (data->'round'-
 SELECT throws_ok($$SELECT public.assign_round_households((SELECT (data->'round'->>'id')::uuid FROM aid129_receipts WHERE label='main'),ARRAY['f1291000-0000-4000-8000-000000000003','f1291000-0000-4000-8000-000000000099']::uuid[],'f1290000-0000-4000-8000-000000000001')$$,'AL409',NULL,'missing household rejects entire batch');
 SELECT is((SELECT count(*) FROM public.round_beneficiaries WHERE round_id=(SELECT (data->'round'->>'id')::uuid FROM aid129_receipts WHERE label='main')),2::bigint,'invalid batches leave no partial rows');
 INSERT INTO public.pickups(round_beneficiary_id,verified_by) SELECT id,'f1290000-0000-4000-8000-000000000002' FROM public.round_beneficiaries WHERE round_id=(SELECT (data->'round'->>'id')::uuid FROM aid129_receipts WHERE label='main') AND beneficiary_id='f1291000-0000-4000-8000-000000000001';
+CREATE TEMP TABLE aid131_history_before ON COMMIT DROP AS SELECT * FROM public.round_beneficiaries;
 CREATE TEMP TABLE aid129_pickup_before ON COMMIT DROP AS SELECT * FROM public.pickups;
 UPDATE public.beneficiaries SET status='inactive' WHERE id='f1291000-0000-4000-8000-000000000001';
 UPDATE public.beneficiaries SET status='duplicate' WHERE id='f1291000-0000-4000-8000-000000000002';
 INSERT INTO aid129_receipts SELECT 'history',public.assign_round_households((SELECT (data->'round'->>'id')::uuid FROM aid129_receipts WHERE label='main'),ARRAY['f1291000-0000-4000-8000-000000000001','f1291000-0000-4000-8000-000000000002']::uuid[],'f1290000-0000-4000-8000-000000000001');
 SELECT is((SELECT (data->>'already_assigned_count')::int FROM aid129_receipts WHERE label='history'),2,'existing inactive/duplicate memberships remain no-ops');
 SELECT is((SELECT data->'stats' FROM aid129_receipts WHERE label='history'),'{"assigned":2,"completed":1,"pending":1}'::jsonb,'counts include historical memberships and pickups');
+SELECT results_eq('SELECT * FROM public.round_beneficiaries ORDER BY id','SELECT * FROM aid131_history_before ORDER BY id','repeated assignments preserve identity and timestamp of every existing row');
 SELECT results_eq('SELECT * FROM public.pickups ORDER BY id','SELECT * FROM aid129_pickup_before ORDER BY id','pickup identity and timestamps remain unchanged');
 SELECT is((SELECT jsonb_array_length(data->'assignments') FROM aid129_receipts WHERE label='history'),0,'no assignment row replaced for no-ops');
 UPDATE public.distribution_rounds SET status='active' WHERE id=(SELECT (data->'round'->>'id')::uuid FROM aid129_receipts WHERE label='main');

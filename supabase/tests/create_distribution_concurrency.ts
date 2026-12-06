@@ -69,6 +69,8 @@ Deno.test({
         }
         const firstError = await first;
         if (scenario !== "rollback" && firstError) throw firstError;
+        if (scenario === "rollback" && firstError?.message !== "Synthetic intentional rollback")
+          throw new Error("Expected the first creation transaction to abort");
         const outcome = await second;
         if (scenario === "conflict") {
           if (outcome.error?.code !== "AL409")
