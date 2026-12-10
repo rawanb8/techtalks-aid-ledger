@@ -1,4 +1,5 @@
 import { isCalendarDate, isRecord, isUuid, type CreationError } from "./distribution-creation.ts";
+import type { RoundStats } from "./round-stats.ts";
 
 export interface AssignHouseholdsRequest {
   action: "assign";
@@ -16,7 +17,7 @@ export interface AssignReceipt {
   already_assigned_count: number;
   rejected_count: 0;
   assignments: Array<{ id: string; round_id: string; beneficiary_id: string; assigned_at: string }>;
-  stats: { assigned: number; completed: number; pending: number };
+  stats: RoundStats;
 }
 export type AssignmentCode =
   | Exclude<CreationError["code"], "IDEMPOTENCY_KEY_REUSED">

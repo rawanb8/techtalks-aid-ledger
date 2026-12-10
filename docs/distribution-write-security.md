@@ -6,7 +6,12 @@ for actual scope, verification and unresolved shared throttling / live picker
 dependencies. Removal SQL below remains reference-only; no deployment
 or completed runtime acceptance is implied by this update.
 
-**Status:** Decision-ready revision of PR #20; joint Rawan/Yasmine approval pending. Reference SQL and tests are not deployed or runtime-verified. Once approved, this document supersedes conflicting write proposals in AID-111 and TDD API-05/08. It does not alter the existing PRD or claim that the shared TDD has already been updated.
+**Status (reconciled 6 December 2026):** AID-127 records approval of the API-05/08
+contract from merged PR #20; the approval-pending wording in the original revision
+is historical. Creation and assignment implementations are described below.
+Removal remains reference-only. Contract approval does not establish deployment,
+runtime acceptance, or a shared TDD update. AID-179's revised statistics semantics
+require separate team agreement. See [AID-150](AID-150-contracts-and-ownership.md).
 
 **AID-129 implementation:** API-08 assignment, its protected RPC and live existing-round
 picker are now implemented. Removal still requires a separate scoped follow-up.

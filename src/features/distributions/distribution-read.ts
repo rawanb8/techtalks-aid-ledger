@@ -1,4 +1,5 @@
 import { parseStats } from "../../../supabase/functions/_shared/round-assignment";
+import type { RoundStats } from "../../../supabase/functions/_shared/round-stats";
 import type { BeneficiaryStatus } from "../../types/beneficiary";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 import { DISTRIBUTION_STATUSES, type DistributionRound, type DistributionStatus } from "./types";
@@ -44,7 +45,7 @@ export interface RoundAssignmentPage extends DistributionPage<RoundBeneficiaryAs
   /** Set only when the authenticated caller can see every pickup for this round. */
   pickupVisibility?: "complete";
   /** Authorized whole-round totals, independent of the returned page. */
-  pickupTotals?: { completed: number; pending: number };
+  pickupTotals?: Pick<RoundStats, "completed" | "pending">;
 }
 
 export interface DistributionReadAdapter {

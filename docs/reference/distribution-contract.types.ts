@@ -1,13 +1,15 @@
-// AID-127 reference types; no runtime validation or live client implied.
+// AID-127 reference types, consumed by the browser write client.
+// Removal remains reference-only. Runtime validation lives in the API adapters.
+import type { RoundStats } from '../../supabase/functions/_shared/round-stats';
+export type { RoundStats } from '../../supabase/functions/_shared/round-stats';
+import type { CreateReceipt } from '../../supabase/functions/_shared/distribution-creation';
+import type { AssignReceipt } from '../../supabase/functions/_shared/round-assignment';
+export type { CreateDistributionRequest, CreateReceipt } from '../../supabase/functions/_shared/distribution-creation';
+export type { AssignReceipt } from '../../supabase/functions/_shared/round-assignment';
 export type UUID = string;
 export type IsoDate = string;
 export type IsoTimestamp = string;
 export type RoundStatus = 'planned' | 'active' | 'completed' | 'cancelled';
-export type CreateDistributionRequest = {
-  name: string;
-  distribution_date: IsoDate;
-  beneficiary_ids?: UUID[];
-};
 export type CreateDistributionHeaders = { 'Idempotency-Key': UUID };
 export type ManageRoundAssignmentRequest = {
   action: 'assign' | 'remove';
@@ -20,26 +22,11 @@ export type RoundSummary = {
   distribution_date: IsoDate;
   status: RoundStatus;
 };
-/** AID-179: historical assigned; all completed pickups; active uncollected pending.
- * completed + pending <= assigned. Creation replays are immutable historical snapshots. */
-export type RoundStats = { assigned: number; completed: number; pending: number };
 export type AssignmentIdentity = {
   id: UUID;
   round_id: UUID;
   beneficiary_id: UUID;
   assigned_at: IsoTimestamp;
-};
-export type AssignReceipt = {
-  round: RoundSummary;
-  added_count: number;
-  already_assigned_count: number;
-  rejected_count: 0;
-  assignments: AssignmentIdentity[];
-  stats: RoundStats;
-};
-export type CreateReceipt = Omit<AssignReceipt, 'round'> & {
-  round: RoundSummary & { status: 'planned' };
-  replayed: boolean;
 };
 export type RemoveReceipt = {
   round: RoundSummary;

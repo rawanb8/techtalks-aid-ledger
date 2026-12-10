@@ -1,5 +1,13 @@
 # Distribution backend integration contract (AID-111)
 
+**Current contract index (6 December 2026):** See
+[AID-150 reconciliation](AID-150-contracts-and-ownership.md) for implemented
+schemas, ownership and pending decisions. The original assessment below is
+historical: its absent-function, synthetic-only and proposed-write statements
+describe the AID-111 checkout, not the current implementation. API-05 creation
+and API-08 assignment now have protected Edge/SQL implementations. Removal and
+reporting remain separate work. AID-179 statistics semantics await team agreement.
+
 **AID-128 implementation update:** Creation now follows the merged
 [distribution write contract](distribution-write-security.md), using protected
 `POST /functions/v1/create-distribution` and one atomic creation RPC. The older

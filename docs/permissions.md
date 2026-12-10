@@ -1,5 +1,13 @@
 # Backend Permissions (AID-72)
 
+Current typed contracts and team responsibilities are indexed in
+[AID-150](AID-150-contracts-and-ownership.md). Google authentication is owned by
+Aya (AID-66/70/78/79/81); provider sign-in retains the trusted staff-profile checks.
+AID-179 adds the coordinator-only `distribution_round_stats` read RPC, with
+explicit authorization before round lookup. Its changed pending semantics still
+require team agreement and fresh database verification; see
+[AID-179](AID-179-pending-totals.md).
+
 AID-128 adds service-role-only `public.create_distribution_round` and private
 receipt storage without changing browser table grants or RLS policies. The RPC
 rechecks trusted coordinator authorization. See [creation security and deployment
