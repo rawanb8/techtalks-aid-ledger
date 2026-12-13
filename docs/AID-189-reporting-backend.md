@@ -27,6 +27,19 @@ separate entrypoint/handler files. No generated Database client is present.
 This task does not invent project-level Supabase configuration or modify the
 R4 frontend, existing write behavior, historical migrations, table RLS or grants.
 
+## Migration version correction after merge
+
+The merged reporting migration originally shared version `20261213000100` with
+`beneficiary_lifecycle`. Its filename is now `20261213000150_round_report.sql`;
+SQL contents are unchanged. This leaves the lifecycle migration at
+`20261213000100` and reserves no conflicting version at `20261213000200`.
+The correction is local and uncommitted; it does not change a database's applied
+migration history. Before applying migrations to an existing environment, inspect
+its history and actual schema to establish which old-version migration ran.
+If reporting already ran under the old version, reconcile history with the
+environment owner before replaying the renamed file. No migration/history repair
+or database execution was performed for this filename correction.
+
 ## Query, snapshot and privileges
 
 The existing `public.distribution_round_stats(uuid)` returns counts only.
@@ -174,7 +187,7 @@ authentication change or hosted deployment was made here.
 
 | File                                                  | Reason                                                                                       |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `supabase/migrations/20261213000100_round_report.sql` | Minimal protected read RPC, one snapshot, narrow execution grant.                            |
+| `supabase/migrations/20261213000150_round_report.sql` | Minimal protected read RPC, one snapshot, narrow execution grant.                            |
 | `supabase/functions/_shared/round-report.ts`          | Minimal shared report types and strict input/result validation, reusing stats/round parsers. |
 | `supabase/functions/round-report/handler.ts`          | Dependency-injected API-12 handler, authorization order, safe errors and CORS.               |
 | `supabase/functions/round-report/index.ts`            | Request-scoped caller-token Supabase wiring and Deno entrypoint.                             |
