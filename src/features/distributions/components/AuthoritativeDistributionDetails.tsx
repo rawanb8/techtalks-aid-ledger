@@ -5,7 +5,7 @@ import { ActionLink } from "../../../components/ui/ActionLink";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { LoadingState } from "../../../components/ui/LoadingState";
 import { PageHeader } from "../../../components/ui/PageHeader";
-import { ROUTES } from "../../../config/routes";
+import { reportHref, ROUTES } from "../../../config/routes";
 import { canAssignBeneficiaries } from "../assignment-preview";
 import { ASSIGNMENT_READ_ONLY_NOTICE, formatDistributionDate } from "../content";
 import type { DistributionReadAdapter } from "../distribution-read";
@@ -85,6 +85,9 @@ function StoredAssignments({
         actions={
           <div className="flex flex-wrap items-center gap-3">
             <DistributionStatus status={round.status} />
+            <ActionLink href={reportHref(round.id)} variant="secondary" size="sm">
+              View report
+            </ActionLink>
             {round.status === "active" && (
               <ActionLink
                 href={`${ROUTES.verify}?round_id=${encodeURIComponent(round.id)}`}
