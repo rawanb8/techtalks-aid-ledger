@@ -26,13 +26,13 @@ the backend and the frontend fails a test.
 
 | File                                                            | Purpose                                                                                                                                                                   |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `supabase/migrations/20261213000100_qr_pickup_verification.sql` | `verify_pickup`, `read_pickup_status`, and a per-staff rate limiter (`private.pickup_rate_limits`, `consume_pickup_rate_limit`). All are callable by `service_role` only. |
+| `supabase/migrations/20261213000200_qr_pickup_verification.sql` | `verify_pickup`, `read_pickup_status`, and a per-staff rate limiter (`private.pickup_rate_limits`, `consume_pickup_rate_limit`). All are callable by `service_role` only. |
 | `supabase/functions/_shared/pickup.ts`                          | Shared request pipeline: CORS, auth, staff role, JSON parsing, rate limit, error mapping.                                                                                 |
 | `supabase/functions/verify-pickup/`                             | Check and confirm endpoint.                                                                                                                                               |
 | `supabase/functions/pickup-status/`                             | Reconciliation endpoint.                                                                                                                                                  |
 | `tests/unit/pickup-handlers.test.ts`                            | Handler tests (Vitest).                                                                                                                                                   |
-| `supabase/tests/010_qr_pickup.test.sql`                         | Database tests for pickup outcomes and the limiter (54 checks).                                                                                                           |
-| `supabase/tests/011_report_access_and_escalation.test.sql`      | Report access and direct-write denial (30 checks, AID-208).                                                                                                               |
+| `supabase/tests/011_qr_pickup.test.sql`                         | Database tests for pickup outcomes and the limiter (54 checks).                                                                                                           |
+| `supabase/tests/012_report_access_and_escalation.test.sql`      | Report access and direct-write denial (30 checks, AID-208).                                                                                                               |
 
 Security model, unchanged from the rest of the project:
 
@@ -50,21 +50,24 @@ Security model, unchanged from the rest of the project:
 
 ## 3. Concurrency and failure tests (AID-205)
 
-Run on a local PostgreSQL 16 database with all 14 migrations, using two real
+Run on a local PostgreSQL 16 database with all 16 migrations on main (including the beneficiary lifecycle and round report changes), using two real
 sessions where session A holds its transaction open for 2 seconds and session
 B starts 0.6 seconds later.
 
-| Scenario                                     | Result                                                         |
-| -------------------------------------------- | -------------------------------------------------------------- |
-| Two staff confirm the same card              | First `completed`, second `already_collected`. One pickup row. |
-| Confirm while another device checks          | `completed` and `already_collected`.                           |
-| Status lookup during a confirm               | Waits, then reports `completed`.                               |
-| Duplicate review confirmed during a pickup   | Pickup kept, household marked duplicate afterwards.            |
-| Duplicate confirmed first                    | Pickup refused as `ineligible`. No row.                        |
-| Round completed first                        | Pickup refused as `not_found`. No row.                         |
-| Pickup first, round completed after          | Both succeed; the pickup is kept.                              |
-| Another household assigned during a pickup   | Serialized, both succeed.                                      |
-| 2 sessions x 30 confirms against the limiter | Exactly 20 allowed in total.                                   |
+| Scenario                                                        | Result                                                                    |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Two staff confirm the same card                                 | First `completed`, second `already_collected`. One pickup row.            |
+| Confirm while another device checks                             | `completed` and `already_collected`.                                      |
+| Status lookup during a confirm                                  | Waits, then reports `completed`.                                          |
+| Duplicate review confirmed during a pickup                      | Pickup kept, household marked duplicate afterwards.                       |
+| Duplicate confirmed first                                       | Pickup refused as `ineligible`. No row.                                   |
+| Round completed first                                           | Pickup refused as `not_found`. No row.                                    |
+| Pickup first, round completed after                             | Both succeed; the pickup is kept.                                         |
+| Coordinator deactivates a household, pickup confirmed during it | Pickup waits, then refused as `ineligible`. No row.                       |
+| Pickup confirmed, household deactivated during it               | Both succeed; the pickup is kept and later scans say `already_collected`. |
+| Household reactivated, pickup confirmed during it               | Pickup waits, then `completed`.                                           |
+| Another household assigned during a pickup                      | Serialized, both succeed.                                                 |
+| 2 sessions x 30 confirms against the limiter                    | Exactly 20 allowed in total.                                              |
 
 No deadlocks in any run. Failure handling (outages, thrown errors, malformed
 database results, mismatched rounds) is covered in the handler unit tests.
@@ -91,8 +94,8 @@ Regression results (13 December 2026):
 | Check                                                                   | Result                                                                                                       |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Duplicate benchmark rerun (suite 003, 500 synthetic inputs)             | 100 of 100 seeded duplicates detected, 0 of 400 distinct households flagged, same as Sprint 3                |
-| All database suites (001 to 011) through `scripts/sql-editor-tests.mjs` | 380 of 380 passed                                                                                            |
-| `npm run test`                                                          | 672 passed across 38 files                                                                                   |
+| All database suites (001 to 012) through `scripts/sql-editor-tests.mjs` | 436 of 436 passed                                                                                            |
+| `npm run test`                                                          | 790 passed across 41 files                                                                                   |
 | `npm run lint`                                                          | Passed                                                                                                       |
 | `npm run typecheck`                                                     | Passed                                                                                                       |
 | `deno check` and `deno lint` on both new functions                      | Passed                                                                                                       |
@@ -102,7 +105,8 @@ Regression results (13 December 2026):
 
 1. Run `apply-sprint4-qr-pickup.sql` (shared separately, not committed) once in
    the SQL Editor of AidLedger-Dev, then main. It is one transaction, applies
-   Rawan's `20261206000300` first if a project does not have it, and stops
+   Rawan's `20261206000300` first if a project does not have it, leaves her
+   `20261213000100` migrations alone, and stops
    without changes if the history is unexpected or it was already applied.
 2. Deploy the two functions to each project:
 
@@ -111,9 +115,11 @@ Regression results (13 December 2026):
    npx.cmd supabase@3.4.0 functions deploy pickup-status --use-api --import-map supabase/functions/deno.json --remote=<project-ref>
    ```
 
-   They use the same `ALLOWED_ORIGINS` secret as the existing functions.
+   They use the same `ALLOWED_ORIGINS` secret as the existing functions. Rawan's
+   `change-beneficiary-status` function is deployed the same way, with her
+   agreement.
 
-3. Run the test runner on dev and expect `PASS: all suites passed` with 380
+3. Run the test runner on dev and expect `PASS: all suites passed` with 436
    checks.
 4. Hosted check with synthetic staff: a preflight to each endpoint returns 204
    instead of the 404 recorded in [sprint4-release.md](sprint4-release.md).
@@ -121,7 +127,7 @@ Regression results (13 December 2026):
 
 ## 6. Report access and direct-write denial (AID-208)
 
-Suite `011` confirms:
+Suite `012` confirms:
 
 - Round totals (`distribution_round_stats`) are readable by coordinators only.
   Volunteers and accounts without a staff profile get `AL403`; guests cannot
