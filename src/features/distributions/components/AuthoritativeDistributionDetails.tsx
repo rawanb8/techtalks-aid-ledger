@@ -5,7 +5,7 @@ import { ActionLink } from "../../../components/ui/ActionLink";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { LoadingState } from "../../../components/ui/LoadingState";
 import { PageHeader } from "../../../components/ui/PageHeader";
-import { ROUTES } from "../../../config/routes";
+import { reportHref, ROUTES } from "../../../config/routes";
 import { canAssignBeneficiaries } from "../assignment-preview";
 import { ASSIGNMENT_READ_ONLY_NOTICE, formatDistributionDate } from "../content";
 import type { DistributionReadAdapter } from "../distribution-read";
@@ -82,7 +82,14 @@ function StoredAssignments({
         title={round.name}
         description={formatDistributionDate(round.distribution_date)}
         className="mb-6 [&>div]:min-w-0 [&_h1]:[overflow-wrap:anywhere]"
-        actions={<DistributionStatus status={round.status} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            <DistributionStatus status={round.status} />
+            <ActionLink href={reportHref(round.id)} variant="secondary" size="sm">
+              View report
+            </ActionLink>
+          </div>
+        }
       />
       <dl className="grid grid-cols-3 gap-3 border-y border-line py-5">
         {[
