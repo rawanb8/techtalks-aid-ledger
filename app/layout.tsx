@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Caveat, Fraunces, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import { LoadingState } from "@/src/components/ui/LoadingState";
 import { SITE } from "@/src/config/site";
@@ -40,7 +40,7 @@ export const metadata: Metadata = {
   description: SITE.description,
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   const fonts = [jakarta.variable, fraunces.variable, caveat.variable, geistMono.variable].join(
     " ",
   );
