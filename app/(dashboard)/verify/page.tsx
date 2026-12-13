@@ -13,7 +13,11 @@ export const metadata: Metadata = {
   title: "QR Verification",
 };
 
-export default async function VerifyPage() {
+export default async function VerifyPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ round_id?: string | string[] }>;
+} = {}) {
   const { userId } = await requireRouteAccess(ROUTES.verify);
   if (process.env.AIDLEDGER_QR_PICKUP_ENABLED !== "1") {
     return (
@@ -25,5 +29,11 @@ export default async function VerifyPage() {
       </>
     );
   }
-  return <PickupVerification userId={userId} />;
+  const roundId = (await searchParams)?.round_id;
+  return (
+    <PickupVerification
+      userId={userId}
+      initialRoundId={typeof roundId === "string" ? roundId : undefined}
+    />
+  );
 }

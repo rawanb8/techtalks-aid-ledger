@@ -352,7 +352,8 @@ const fixture = createServer(async (request, response) => {
       status: options.status ?? "active",
     };
     rounds.set(round.id, round);
-    for (let n = 1; n <= 9; n++) {
+    const assignedCount = options.workflow ? 10 : 9;
+    for (let n = 1; n <= assignedCount; n++) {
       const row = {
         id: randomUUID(),
         round_id: round.id,
@@ -360,7 +361,7 @@ const fixture = createServer(async (request, response) => {
         assigned_at: "2026-12-01T10:00:00Z",
       };
       roundMembers(round.id).set(row.beneficiary_id, row);
-      if (n === 1 && options.pickup)
+      if ((options.workflow && n <= (options.zeroPickups ? 0 : 6)) || (n === 1 && options.pickup))
         pickups.set(row.id, { id: randomUUID(), picked_up_at: "2026-12-02T10:00:00Z" });
     }
     response.end(JSON.stringify(round));
