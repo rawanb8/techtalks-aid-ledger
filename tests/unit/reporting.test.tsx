@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ReportsScreen } from "../../src/features/reporting/ReportsScreen";
 import { interpretRoundReport } from "../../src/features/reporting/report";
-import { loadRoundReport } from "../../src/features/reporting/report-source";
 
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -113,9 +112,11 @@ describe("coordinator reporting", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
-  it("never shows fixtures when the production source is unavailable", async () => {
-    render(<ReportsScreen result={await loadRoundReport(round.id)} />);
+  it("withholds totals when the service is unavailable and allows retry", () => {
+    render(<ReportsScreen result={{ status: "unavailable" }} />);
     expect(screen.getByRole("status")).toHaveTextContent("Reporting service unavailable");
     expect(screen.queryByRole("definition")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refresh).toHaveBeenCalledOnce();
   });
 });

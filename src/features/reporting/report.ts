@@ -1,12 +1,7 @@
 import { isRecord } from "../../../supabase/functions/_shared/distribution-creation";
-import { parseRound, parseStats } from "../../../supabase/functions/_shared/round-assignment";
-import type { AssignReceipt } from "../../../supabase/functions/_shared/round-assignment";
-import type { RoundStats } from "../../../supabase/functions/_shared/round-stats";
-
-export interface RoundReport {
-  round: AssignReceipt["round"];
-  stats: RoundStats;
-}
+import { parseRoundReport } from "../../../supabase/functions/_shared/round-report";
+export type { RoundReport } from "../../../supabase/functions/_shared/round-report";
+import type { RoundReport } from "../../../supabase/functions/_shared/round-report";
 
 export type ReportResult =
   | { status: "ready"; report: RoundReport }
@@ -16,10 +11,9 @@ export function interpretRoundReport(value: unknown, roundId: string): ReportRes
   if (!isRecord(value) || value.success !== true || !isRecord(value.data)) {
     return { status: "error" };
   }
-  const round = parseRound(value.data.round);
-  const stats = parseStats(value.data.stats);
-  if (!round || round.id.toLowerCase() !== roundId.toLowerCase() || !round.name.trim() || !stats) {
+  const report = parseRoundReport(value.data, roundId.toLowerCase());
+  if (!report || !report.round.name.trim()) {
     return { status: "error" };
   }
-  return { status: "ready", report: { round, stats } };
+  return { status: "ready", report };
 }

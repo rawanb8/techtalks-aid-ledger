@@ -18,7 +18,7 @@ import type { ReportResult, RoundReport } from "./report";
 export function ReportsScreen({ result }: { result: ReportResult }) {
   const router = useRouter();
   const [isRefreshing, startTransition] = useTransition();
-  const canRefresh = result.status === "ready" || result.status === "error";
+  const canRefresh = ["ready", "error", "unavailable"].includes(result.status);
 
   return (
     <section className="min-w-0" aria-label="Distribution reports">
@@ -36,7 +36,7 @@ export function ReportsScreen({ result }: { result: ReportResult }) {
                 disabled={isRefreshing}
                 onClick={() => startTransition(() => router.refresh())}
               >
-                {result.status === "error" ? "Try again" : "Refresh report"}
+                {result.status === "ready" ? "Refresh report" : "Try again"}
               </Button>
             )}
           </>

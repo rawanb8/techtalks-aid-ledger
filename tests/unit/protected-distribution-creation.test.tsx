@@ -4,12 +4,16 @@ import CreateDistributionPage from "../../app/(dashboard)/distributions/new/page
 import { ProtectedDistributionCreation } from "../../src/features/distributions/components/ProtectedDistributionCreation";
 import { DistributionCreationProvider } from "../../src/features/distributions/distribution-creation-session";
 import { createDistribution } from "../../src/features/distributions/distribution-write-api";
+import { refreshDistributionReads } from "../../src/features/distributions/distribution-invalidation";
 import { validateProtectedDistribution } from "../../src/features/distributions/distribution-validation";
 
 const { replace, getSession, requireRouteAccess } = vi.hoisted(() => ({
   replace: vi.fn(),
   getSession: vi.fn(),
   requireRouteAccess: vi.fn(),
+}));
+vi.mock("../../src/features/distributions/distribution-invalidation", () => ({
+  refreshDistributionReads: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 vi.mock("../../src/lib/auth/server", () => ({ requireRouteAccess }));
@@ -137,6 +141,7 @@ describe("protected distribution creation", () => {
         screen.getByText(status === 200 ? "Original creation confirmed" : "Creation confirmed"),
       ).toBeVisible();
       expect(create).toHaveBeenCalledExactlyOnceWith(payload, submissionOptions);
+      expect(refreshDistributionReads).toHaveBeenCalledOnce();
       expect(crypto.randomUUID).toHaveBeenCalledOnce();
       expect(sessionStorage.getItem(storageKey)).toBeNull();
       expect(replace).not.toHaveBeenCalled();
