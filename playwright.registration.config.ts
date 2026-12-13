@@ -19,7 +19,7 @@ export default defineConfig({
   projects: [{ name: "coordinator" }, { name: "volunteer" }],
   use: {
     channel:
-      process.env.PLAYWRIGHT_CHANNEL ?? (process.platform === "win32" ? "chrome" : undefined),
+      process.env.PLAYWRIGHT_CHANNEL ?? (process.platform === "win32" ? "chrome" : "chromium"),
     actionTimeout: 15000,
     baseURL: "http://localhost:3100",
     viewport: { width: 1440, height: 1000 },
