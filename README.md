@@ -1,404 +1,105 @@
 # AidLedger
 
-**Project Status:** Initial setup and configuration
+AidLedger helps NGOs register households, review possible duplicates, and manage
+aid distribution rounds. Coordinators manage rounds and duplicate reviews.
+Volunteers register households and verify pickups in enabled environments.
+Guests have no access to operational records.
 
-AidLedger is a humanitarian aid distribution management application built using Next.js, React, TypeScript, and Supabase.
+| Requirement | Current application |
+| --- | --- |
+| R1 | Protected household registration and directory with search and status filters. |
+| R2 | Possible matches at registration and a coordinator-only review queue with confirm and dismiss actions. |
+| R3 | Protected distribution creation, assignment and round details, including authorized whole-round counts. |
+| R4 | QR card generation and an environment-gated scanner, eligibility preview, explicit confirmation and outcome lookup. Live pickup requires the secure backend from AID-186. |
+| R5 | Coordinator-only round totals are available on distribution details. The dedicated report is pending. |
 
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+## Run locally
 
-## About the Project
+Use Node.js 24, npm, and Git. Install the lockfile dependencies.
 
-AidLedger helps NGOs manage humanitarian aid distribution through beneficiary registration, duplicate detection, distribution round management, QR-code pickup verification, and reporting.
-
-The system supports two primary user roles:
-
-- **NGO Coordinators:** Manage distribution rounds, review possible duplicates, and access reports.
-- **NGO Volunteers:** Register beneficiaries and verify aid pickups.
-
-### MVP Features
-
-| ID | Feature | Description |
-|---|---|---|
-| R1 | Beneficiary Registration | Register beneficiaries and validate required information |
-| R2 | Duplicate Detection | Identify and review possible duplicate beneficiary records |
-| R3 | Distribution Round Management | Create distribution rounds and assign beneficiaries |
-| R4 | QR Pickup Verification | Verify aid collection and prevent repeated pickups |
-| R5 | Distribution Reporting | Generate reports about distribution activities |
-
-These features are planned and have not yet been implemented.
-
-## Technology Stack
-
-| Category | Technology |
-|---|---|
-| Frontend | Next.js 16, React, TypeScript |
-| Styling | Tailwind CSS |
-| Backend | Supabase Edge Functions |
-| Database | Supabase PostgreSQL |
-| Authentication | Supabase Auth |
-| Database Client | Supabase JavaScript Client |
-| Unit Testing | Vitest, React Testing Library |
-| End-to-End Testing | Playwright (planned, setup postponed) |
-| Code Quality | ESLint, Prettier |
-| Deployment | Vercel (planned) |
-| CI/CD | GitHub Actions (planned) |
-| Version Control | Git and GitHub |
-| Project Management | Jira |
-
-The project was initialized using Node.js 24.13.0 and Next.js 16.4.6.
-
-## Getting Started
-
-### Prerequisites
-
-Before running AidLedger locally, install:
-
-- Node.js 24
-- npm
-- Git
-- Visual Studio Code (recommended)
-
-### 1. Clone the Repository
-
-```bash
+```sh
 git clone https://github.com/rawanb8/techtalks-aid-ledger.git
 cd techtalks-aid-ledger
-```
-
-Replace `<REPOSITORY-CLONE-URL>` with the private GitHub repository's clone URL.
-
-### 2. Install Dependencies
-
-```bash
 npm ci
 ```
 
-This installs the dependencies defined in `package-lock.json`.
+Create an untracked `.env.local` with the variable names below. Obtain values
+and synthetic staff access from the team for an approved development project.
 
-### 3. Configure Environment Variables
+| Variable | Purpose |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public browser client key. Use the staff session and RLS for data access. |
+| `AIDLEDGER_QR_PICKUP_ENABLED` | Optional server setting. Set to `1` only in an environment with verified `verify-pickup` and `pickup-status` endpoints. The browser fixture config enables it only for the loopback test. |
 
-Copy `.env.example` to `.env.local`.
+Start Next.js with `npm run dev` and open [localhost:3000](http://localhost:3000).
+Use the configured Supabase login. The signed-in identity must have a matching
+`public.users` profile with the coordinator or volunteer role. The App Router
+lives in `app/`. Feature UI and adapters are in `src/features/`.
 
-**Windows PowerShell:**
+## Database and Edge Functions
 
-```powershell
-Copy-Item .env.example .env.local
-```
+Apply the files in `supabase/migrations/` in timestamp order in a clean local
+or approved development database. For an existing environment, inspect its
+migration history and review the pending set before applying it. The
+[backend setup notes](docs/backend-setup.md) describe the Sprint 2 baseline,
+backup, grants and hosted setup. They cover the original nine migrations.
+The checked-in migration directory includes subsequent Sprint 3 changes.
 
-**macOS/Linux:**
+Use the [test environment guide](docs/test-environment.md) for SQL tests and
+[synthetic fixtures](supabase/seed/synthetic-test-data.sql). The fixture script
+requires synthetic Auth accounts. Never use production household records in
+development, browser tests, screenshots or demos.
 
-```bash
-cp .env.example .env.local
-```
+The Edge Functions in `supabase/functions/` run on Supabase's Deno runtime.
+Deploy the checked-in registration, duplicate-review and distribution
+functions against the matching migrations. Their server configuration uses
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Keep service credentials and all
+environment files out of source control. For local Edge serving, use the
+Supabase CLI in a disposable project or local Supabase stack.
 
-The `.env.example` file should contain:
+## Checks
 
-```dotenv
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-```
-
-When the team's Supabase development project is configured, add its URL and public client key to `.env.local`.
-
-**Important:** Never commit `.env.local`, service-role keys, database passwords, or other secrets.
-
-### 4. Run the Development Server
-
-First, run the development server:
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
-
-The AidLedger team uses **npm** as its standard package manager. Teammates should use npm to remain consistent with `package-lock.json`.
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `src/app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a font family for Vercel.
-
-### 5. Verify the Setup
-
-```bash
-npm run build
+```sh
 npm run lint
+npm exec -- next typegen
 npm run typecheck
 npm run test
+npm run build
+npm exec -- playwright test --config playwright.registration.config.ts
+npm exec -- playwright test --config playwright.distributions.config.ts
 ```
 
-These commands require the corresponding scripts and testing configuration to be present.
+The Playwright configurations run the application with loopback fixtures.
+They require Chrome on Windows by default. Set `PLAYWRIGHT_CHANNEL` to a
+supported installed browser channel, or install bundled Chromium with
+`npm exec -- playwright install chromium` for environments using the bundled
+browser. Run the two configurations in sequence because they use the same
+loopback ports. Browser fixture results and database results are separate.
 
-## Authentication and protected routes
+For pgTAP, use `supabase test db` with a configured disposable Supabase stack
+or generate the rollback-only SQL Editor bundle from the project root.
 
-`/login` is public. Next.js Proxy requires a verified Supabase user for
-`/dashboard`, `/beneficiaries`, `/duplicates`, `/distributions`, `/verify`, and
-`/reports` and their subroutes, including `/beneficiaries/register`. Staff pages
-using the dashboard shell provide logout in the user menu.
-
-The shared browser client and request-scoped server client use `@supabase/ssr`
-with the same cookies and existing public Supabase configuration. Next.js Proxy
-verifies the user with `auth.getUser()` and propagates refreshed or cleared cookies
-to the browser. Users with sessions from the earlier browser local storage setup
-sign in once to start a cookie-backed session. [Supabase SSR guidance](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs)
-
-The dashboard layout and page guards verify `auth.getUser()` and read the matching
-`public.users` profile using the staff member's cookie-backed Supabase client.
-Only `coordinator` and `volunteer` profiles are accepted; missing, invalid, or
-unreadable profiles redirect to the public `/login` page without granting access.
-The shell displays the profile's `full_name`, verified role, and Auth email.
-
-Every protected page calls the shared `requireRouteAccess` server helper before
-rendering. Permissions come from the existing navigation config: volunteers can
-access the dashboard, beneficiaries (including registration), and verification;
-coordinator-only pages redirect volunteers to `/dashboard`. Registration shares
-the dashboard shell at the unchanged `/beneficiaries/register` URL. Login has no
-role selector; staff permissions come only from the database profile.
-
-When adding protected data access or mutations, call the server authorization
-helper at the point of access as well. These page guards complement the existing
-Supabase RLS and Edge Function checks.
-
-## Available Commands
-
-| Command | Description |
-|---|---|
-| `npm run dev` | Start the development server |
-| `npm run build` | Create a production build |
-| `npm run start` | Start the production server |
-| `npm run lint` | Run ESLint |
-| `npm run typecheck` | Check TypeScript |
-| `npm run test` | Run Vitest tests |
-| `npm run test:watch` | Run Vitest in watch mode |
-| `npm run format` | Format code using Prettier |
-| `npm run format:check` | Check code formatting |
-
-### Playwright
-
-Playwright is planned for end-to-end testing, but browser installation has been postponed.
-
-When the team is ready, install the browser using:
-
-```bash
-npx playwright install chromium
+```sh
+node -e "require('node:fs').mkdirSync('build', { recursive: true })"
+node scripts/sql-editor-tests.mjs --out build/aidledger-db-tests.sql
 ```
 
-For the registration browser tests, set `PLAYWRIGHT_STAFF_EMAIL` and
-`PLAYWRIGHT_STAFF_PASSWORD` in the shell for a staff account in the configured
-development project, then run `npx playwright test beneficiary-registration`.
+## Deployment and troubleshooting
 
-## Project Folder Structure
+- Configure the public Supabase environment variables in the deployment and
+  the authorized OAuth callback at `/auth/callback`. Confirm Auth redirect URLs
+  match the preview or production domain.
+- Approve the exact Git revision, database migrations and Edge Functions
+  together. Verify the deployed app on synthetic staff accounts before enabling
+  R4. Record the deployed revision and rollback target. [Sprint 4 release record](docs/sprint4-release.md)
+- If a protected page returns to login, verify the Auth identity and its
+  trusted staff profile. If typecheck reports missing Next.js route types,
+  run type generation or the production build first.
+- For the camera, use HTTPS or same-device localhost and grant site camera
+  access. If confirmation disconnects, use the stored pickup status before a
+  new attempt. [QR contract](docs/qr-pickup-contract.md)
 
-The following structure represents the planned AidLedger architecture.
+## Project records
 
-**Note:** Some directories are currently empty and may not appear on GitHub until files such as `.gitkeep` are added and committed. Some configuration and test files may also still be pending.
-
-```text
-techtalks-aid-ledger/
-│
-├── public/                         # Public static assets
-│
-├── src/
-│   ├── app/                        # Next.js App Router
-│   │   ├── layout.tsx              # Root layout
-│   │   ├── page.tsx                # Homepage
-│   │   └── globals.css             # Global styles
-│   │
-│   ├── components/
-│   │   ├── ui/                     # Reusable UI components
-│   │   └── layout/                 # Navbar, sidebar, layouts
-│   │
-│   ├── features/
-│   │   ├── auth/                   # Authentication
-│   │   ├── beneficiaries/          # R1: Beneficiary registration
-│   │   ├── duplicates/             # R2: Duplicate detection
-│   │   ├── distributions/          # R3: Distribution rounds
-│   │   ├── pickups/                # R4: QR pickup verification
-│   │   └── reports/                # R5: Reporting
-│   │
-│   ├── lib/
-│   │   └── supabase/               # Supabase client configuration
-│   │
-│   ├── hooks/                      # Shared React hooks
-│   └── types/                      # Shared TypeScript types
-│
-├── supabase/
-│   ├── functions/                   # Supabase Edge Functions
-        ├── deno.json  
-        └── register-beneficiary/
-            └── index.ts              
-│   ├── migrations/                 # SQL database migrations
-│   └── tests/                      # Backend/database tests
-│
-├── tests/
-│   ├── unit/                       # Vitest unit tests
-│   │   └── example.test.ts
-│   ├── e2e/                        # Playwright tests
-│   │   └── home.spec.ts
-│   └── setup.ts                    # Test setup
-│
-├── docs/                           # Project documentation
-│
-├── .github/
-│   └── workflows/                  # GitHub Actions (planned)
-│
-├── .env.example                    # Environment variable template
-├── .env.local                      # Local environment (not committed)
-├── .gitignore
-├── .prettierignore
-├── .prettierrc.json
-├── eslint.config.mjs
-├── next.config.ts
-├── vitest.config.ts
-├── playwright.config.ts            # If created
-├── package.json
-├── package-lock.json
-├── tsconfig.json
-└── README.md
-```
-### Supabase Edge Functions — Local Development
-
-AidLedger uses Supabase Edge Functions, written in TypeScript and executed using Deno, for protected backend operations.
-
-**Prerequisites**
-- Install Deno 2.x.
-- Install the official Deno VS Code extension.
-- Enable Deno support for `supabase/functions` in `.vscode/settings.json`.
-
-**Project structure**
-
-```text
-supabase/
-├── functions/
-│   ├── deno.json
-│   └── register-beneficiary/
-│       └── index.ts
-└── migrations/
-```
-
-**Type checking and linting**
-
-From the project root:
-
-```bash
-deno check supabase/functions/register-beneficiary/index.ts
-deno lint supabase/functions/register-beneficiary/index.ts
-```
-
-**Configuration**
-
-Edge Functions use Supabase-provided environment variables such as `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
-
-Never commit secret keys or expose service-role credentials to frontend code.
-
-**Implementation status**
-
-The `register-beneficiary` Edge Function is under development. Its authentication, role authorization, database integration, duplicate detection, and API responses must be tested before it is considered complete.
-
-### Folder Responsibilities
-
-- **`src/app/`** — Next.js pages, routes, and layouts.
-- **`src/components/`** — Shared UI components.
-- **`src/features/`** — Feature-specific code organized by MVP requirement.
-- **`src/lib/supabase/`** — Supabase client configuration and shared utilities.
-- **`src/hooks/`** — Shared React hooks.
-- **`src/types/`** — Shared TypeScript types and interfaces.
-- **`supabase/functions/`** — Server-side business operations.
-- **`supabase/migrations/`** — Database schema migrations.
-- **`supabase/tests/`** — Backend and database tests.
-- **`tests/unit/`** — Unit and React component tests.
-- **`tests/e2e/`** — End-to-end browser tests.
-- **`docs/`** — Supporting project documentation.
-- **`.github/workflows/`** — Automated CI/CD workflows.
-
-## Database Design
-
-The technical design defines seven planned database tables:
-
-1. `users`
-2. `beneficiaries`
-3. `duplicate_reviews`
-4. `distribution_rounds`
-5. `round_beneficiaries`
-6. `round_items`
-7. `pickups`
-
-Database migrations and access policies will be implemented during backend development.
-
-## GitHub Collaboration Workflow
-
-AidLedger uses a private GitHub repository.
-
-Each team member should follow this workflow:
-
-1. Pull the latest changes from `main`.
-2. Create a branch for the assigned Jira task.
-3. Work within the appropriate feature or shared folder.
-4. Run applicable tests and code-quality checks.
-5. Commit changes with a descriptive message.
-6. Push the branch to GitHub.
-7. Open a pull request.
-8. Request teammate review before merging.
-
-### Branch Naming Examples
-
-```text
-chore/project-architecture
-feature/beneficiary-registration
-feature/duplicate-detection
-feature/distribution-rounds
-feature/qr-pickup
-feature/reporting
-```
-
-## Current Project Progress
-
-### Initial Setup
-
-- [x] Create private GitHub repository
-- [x] Initialize Next.js, React, and TypeScript
-- [x] Install Supabase JavaScript client
-- [x] Install QR-code dependencies
-- [x] Install Vitest and React Testing Library
-- [x] Verify Next.js production build
-- [x] Confirm Vitest tests pass
-- [x] Confirm Prettier installation and formatting checks
-- [ ] Configure Supabase development project
-- [ ] Configure GitHub Actions
-- [ ] Complete Playwright browser installation
-- [ ] Implement MVP features R1–R5
-
-Update this checklist as the team completes and verifies tasks.
-
-## Project Documentation
-
-The team maintains the following documents:
-
-- **PRD (Product Requirements Document):** Product goals, scope, user journeys, requirements, and acceptance criteria.
-- **TDD (Technical Design Document):** Architecture, database design, API design, security, testing, and deployment.
-- **Jira:** Sprint planning, task assignments, and progress tracking.
-
-Feature implementation must follow the reviewed requirements and the internship's required documentation approval process.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) — Learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) — An interactive Next.js tutorial.
-
-You can check out the [Next.js GitHub repository](https://github.com/vercel/next.js) — your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out the [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-
-**AidLedger deployment status:** Vercel deployment is planned but has not yet been configured.
+The team maintains a [PRD](https://drive.google.com/open?id=13SIh461mhE1AHKHxK-8pHVjm0IhF2i9i), [TDD](https://drive.google.com/open?id=1p0gSfMz8F2x2-M1uJ3vW_ndL6HKT27GV), and [Jira project](https://rawanb248-1795022062951.atlassian.net/browse/AID). Use reviewed requirements and the team approval process for release decisions.
