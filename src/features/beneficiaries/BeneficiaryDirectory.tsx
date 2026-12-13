@@ -11,10 +11,16 @@ import { Input } from "../../components/ui/form/Input";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { ROUTES } from "../../config/routes";
+import { changeHouseholdStatus } from "./lifecycle-api";
+import { refreshDistributionReads } from "../distributions/distribution-invalidation";
 import { takeDirectorySearchHint } from "./BeneficiaryDirectoryLink";
 import { readBeneficiaries, searchBeneficiaries, type DirectoryBeneficiary } from "./directory-api";
 
-export function BeneficiaryDirectory() {
+export function BeneficiaryDirectory({ coordinatorId }: { coordinatorId?: string } = {}) {
+  const [selection, setSelection] = useState<string>();
+  const [statusBusy, setStatusBusy] = useState(false);
+  const statusLock = useRef(false);
+  const [statusNotice, setStatusNotice] = useState<{ success: boolean; text: string }>();
   const [records, setRecords] = useState<DirectoryBeneficiary[]>([]);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -48,6 +54,34 @@ export function BeneficiaryDirectory() {
     // Also runs when Next restores this page from its Activity navigation cache.
     return cancelReads;
   }, [refresh, cancelReads]);
+
+  async function updateStatus(record: DirectoryBeneficiary) {
+    if (!coordinatorId || statusLock.current || record.status === "duplicate") return;
+    const target = record.status === "active" ? "inactive" : "active";
+    statusLock.current = true;
+    setStatusBusy(true);
+    setStatusNotice(undefined);
+    try {
+      const failure = await changeHouseholdStatus(coordinatorId, {
+        beneficiary_id: record.id,
+        status: target,
+      });
+      setSelection(undefined);
+      setStatusNotice(
+        failure
+          ? { success: false, text: failure }
+          : {
+              success: true,
+              text: target === "active" ? "Household reactivated." : "Household deactivated.",
+            },
+      );
+      refreshDistributionReads();
+      await refresh();
+    } finally {
+      setStatusBusy(false);
+      statusLock.current = false;
+    }
+  }
 
   const matches = searchBeneficiaries(records, search).filter(
     (record) => status === "all" || record.status === status,
@@ -93,7 +127,14 @@ export function BeneficiaryDirectory() {
             <option value="duplicate">Duplicate</option>
           </select>
         </div>
-        <Button variant="secondary" onClick={() => void refresh()} disabled={loading}>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setSelection(undefined);
+            void refresh();
+          }}
+          disabled={loading || statusBusy}
+        >
           Refresh beneficiaries
         </Button>
       </div>
@@ -101,6 +142,13 @@ export function BeneficiaryDirectory() {
         A similar family name alone does not prove that a particular registration succeeded. Compare
         the household details and saved UUID where available before starting another registration.
       </p>
+      {statusNotice && (
+        <div className="mb-4">
+          <Alert tone={statusNotice.success ? "success" : "danger"} title="Household status">
+            {statusNotice.text}
+          </Alert>
+        </div>
+      )}
       {loading ? (
         <LoadingState layout="content" />
       ) : error ? (
@@ -149,6 +197,47 @@ export function BeneficiaryDirectory() {
                   <dd className="break-all font-mono">{record.id}</dd>
                 </div>
               </dl>
+              {coordinatorId && record.status !== "duplicate" && (
+                <div className="mt-4">
+                  {selection === record.id ? (
+                    <div
+                      role="group"
+                      aria-label={`Change status for ${record.family_name}`}
+                      className="space-y-2"
+                    >
+                      <p className="text-sm text-ink-muted">
+                        {record.status === "active"
+                          ? "Deactivation blocks new assignments and pickup eligibility. Existing pickup history is kept."
+                          : "Reactivation restores assignment eligibility. Existing pickup history is kept."}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button disabled={statusBusy} onClick={() => void updateStatus(record)}>
+                          {statusBusy
+                            ? "Saving..."
+                            : record.status === "active"
+                              ? "Confirm deactivation"
+                              : "Confirm reactivation"}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          disabled={statusBusy}
+                          onClick={() => setSelection(undefined)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      disabled={statusBusy}
+                      onClick={() => setSelection(record.id)}
+                    >
+                      {record.status === "active" ? "Deactivate household" : "Reactivate household"}
+                    </Button>
+                  )}
+                </div>
+              )}
             </Card>
           ))}
         </section>

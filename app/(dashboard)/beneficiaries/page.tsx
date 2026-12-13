@@ -12,6 +12,6 @@ export const metadata: Metadata = {
 };
 
 export default async function BeneficiariesPage() {
-  await requireRouteAccess(ROUTES.beneficiaries);
-  return <BeneficiaryDirectory />;
+  const { role, userId } = await requireRouteAccess(ROUTES.beneficiaries);
+  return <BeneficiaryDirectory coordinatorId={role === "coordinator" ? userId : undefined} />;
 }
