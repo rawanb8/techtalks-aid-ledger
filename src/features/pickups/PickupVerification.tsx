@@ -39,7 +39,13 @@ async function loadActiveRounds(signal: AbortSignal) {
   return { status: data.length ? ("success" as const) : ("empty" as const), data };
 }
 
-export function PickupVerification({ userId }: { userId: string }) {
+export function PickupVerification({
+  userId,
+  initialRoundId,
+}: {
+  userId: string;
+  initialRoundId?: string;
+}) {
   const [sessionUser, setSessionUser] = useState<string | null>();
   useEffect(() => {
     try {
@@ -61,7 +67,7 @@ export function PickupVerification({ userId }: { userId: string }) {
       {sessionUser === undefined ? (
         <p role="status">Checking your session…</p>
       ) : sessionUser === userId ? (
-        <PickupFlow userId={userId} />
+        <PickupFlow key={initialRoundId} userId={userId} initialRoundId={initialRoundId} />
       ) : (
         <Alert tone="danger" title="Staff session unavailable">
           Sign in again to verify pickups.
@@ -71,10 +77,10 @@ export function PickupVerification({ userId }: { userId: string }) {
   );
 }
 
-function PickupFlow({ userId }: { userId: string }) {
+function PickupFlow({ userId, initialRoundId }: { userId: string; initialRoundId?: string }) {
   const rounds = useDistributionRead(distributionReadAdapter, loadActiveRounds);
   const options = rounds.status === "success" || rounds.status === "empty" ? rounds.data : [];
-  const [choice, setChoice] = useState("");
+  const [choice, setChoice] = useState(initialRoundId ?? "");
   const [flow, setFlow] = useState<Flow>({ step: "ready" });
   const [waiting, setWaiting] = useState(false);
   const actionLock = useRef(false);

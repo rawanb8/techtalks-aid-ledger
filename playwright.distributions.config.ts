@@ -1,10 +1,15 @@
 import { defineConfig } from "@playwright/test";
 
 process.env.AIDLEDGER_DISTRIBUTION_UI_TEST = "1";
+process.env.AIDLEDGER_QR_PICKUP_ENABLED = "1";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testMatch: ["distribution-management.spec.ts", "round-assignment.spec.ts"],
+  testMatch: [
+    "distribution-management.spec.ts",
+    "round-assignment.spec.ts",
+    "workflow-integration.spec.ts",
+  ],
   workers: 1,
   timeout: 120000,
   expect: { timeout: 15000 },

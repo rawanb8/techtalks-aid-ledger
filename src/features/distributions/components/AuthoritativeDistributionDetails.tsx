@@ -82,7 +82,19 @@ function StoredAssignments({
         title={round.name}
         description={formatDistributionDate(round.distribution_date)}
         className="mb-6 [&>div]:min-w-0 [&_h1]:[overflow-wrap:anywhere]"
-        actions={<DistributionStatus status={round.status} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            <DistributionStatus status={round.status} />
+            {round.status === "active" && (
+              <ActionLink
+                href={`${ROUTES.verify}?round_id=${encodeURIComponent(round.id)}`}
+                variant="secondary"
+              >
+                Verify pickups
+              </ActionLink>
+            )}
+          </div>
+        }
       />
       <dl className="grid grid-cols-3 gap-3 border-y border-line py-5">
         {[
