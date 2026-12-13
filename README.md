@@ -10,8 +10,8 @@ Guests have no access to operational records.
 | R1 | Protected household registration and directory with search and status filters. |
 | R2 | Possible matches at registration and a coordinator-only review queue with confirm and dismiss actions. |
 | R3 | Protected distribution creation, assignment and round details, including authorized whole-round counts. |
-| R4 | QR card generation and an environment-gated scanner, eligibility preview, explicit confirmation and outcome lookup. Live pickup requires the secure backend from AID-186. |
-| R5 | Coordinator-only round totals are available on distribution details. The dedicated report is pending. |
+| R4 | QR card generation and an environment-gated scanner, eligibility preview, explicit confirmation and outcome lookup. The secure AID-186 backend is merged and deployed on AidLedger-Dev; full live pickup acceptance remains pending. |
+| R5 | Coordinator-only round totals are available on distribution details. The dedicated reporting implementation is merged; hosted deployment and R5 acceptance remain pending. |
 
 ## Run locally
 
@@ -44,7 +44,7 @@ or approved development database. For an existing environment, inspect its
 migration history and review the pending set before applying it. The
 [backend setup notes](docs/backend-setup.md) describe the Sprint 2 baseline,
 backup, grants and hosted setup. They cover the original nine migrations.
-The checked-in migration directory includes subsequent Sprint 3 changes.
+The checked-in migration directory includes subsequent Sprint 3 and Sprint 4 changes.
 
 Use the [test environment guide](docs/test-environment.md) for SQL tests and
 [synthetic fixtures](supabase/seed/synthetic-test-data.sql). The fixture script

@@ -22,7 +22,7 @@ Feature commits: `f2db306` (directory and review evidence) and `9d9b4f3`
   eligibility before enabling explicit confirmation and uses protected
   reconciliation when the response is lost. The scanner is enabled through
   `AIDLEDGER_QR_PICKUP_ENABLED=1` in environments with verified pickup
-  endpoints. No QR backend, migration, or reporting feature is supplied here.
+  endpoints. The QR backend and migration were subsequently merged through PR #36. Reporting was merged through PRs #35 and #37.
 - AID-185 refreshes the README, shared PRD and TDD status, and
   [synthetic demo script](sprint4-demo.md).
 
@@ -43,34 +43,55 @@ Feature commits: `f2db306` (directory and review evidence) and `9d9b4f3`
 
 ## Beneficiary lifecycle evidence (AID-212)
 
-Ten targeted pgTAP assertions ran in a rolled-back synthetic transaction.
-Both authenticated roles were denied direct deactivate and reactivate updates.
-Inactive and confirmed-duplicate households could not receive a new assignment.
-Privileged status changes preserved historical pickups, and restoring an inactive
-household to active restored assignment eligibility. The application has no
-protected coordinator deactivate/reactivate operation. Keep browser grants
-unchanged while the team confirms the lifecycle design. Rejection at actual
-pickup time depends on AID-186 and remains unverified.
-[Lifecycle TAP output](evidence/sprint4/beneficiary-lifecycle.tap)
+The protected coordinator deactivate/reactivate operation was implemented
+and pushed directly to main at commit `8474d81`.
+
+- All 14 lifecycle pgTAP assertions passed.
+- All 629 unit tests passed at the lifecycle revision.
+- 68 applicable Playwright tests passed, with four role-specific skips.
+- Lint and production build passed.
+- Migration `20261213000100` is applied on AidLedger-Dev.
+- The `change-beneficiary-status` Edge Function is deployed.
+- Lifecycle CORS was configured for localhost development.
+- Live coordinator deactivation and reactivation both succeeded.
+- Both status transitions persisted after browser refresh.
+- Assignment eligibility, authorization, auditing and historical pickup
+  preservation were verified by local database tests.
+
+Live inactive-household QR pickup rejection remains pending.
+
+## Live verification update - 13 December 2026
+
+Verified manually against AidLedger-Dev using synthetic household records:
+
+- Authorized coordinator login and beneficiary directory.
+- Beneficiary registration, search and status filtering.
+- Registration persistence after page refresh.
+- Duplicate detection, confirmation and dismissal.
+- Duplicate review decisions persist after refresh.
+- Coordinator household deactivation and reactivation.
+- Lifecycle status persistence after refresh.
+
+After integrating teammate changes through revision `74e8316`:
+
+- 46 QR pickup handler unit tests passed.
+- ESLint, TypeScript and production build passed.
+- `verify-pickup` and `pickup-status` are deployed on AidLedger-Dev.
+- QR migration `20261213000200` is applied.
+- Both QR endpoint CORS preflights returned HTTP 204.
+- The QR verification page opened successfully with the local feature flag.
 
 ## Release checks still open
 
-- Test the directory and review end to end with authorized staff against the
-  approved Supabase deployment. The browser fixture and real database tests
-  verify different boundaries. AidLedger-Dev responded 204 to both registration
-  and review preflights. Authenticated hosted browser checks require synthetic
-  staff access.
-- AidLedger-Dev returned 404 to the pickup verification and status preflights.
-  AID-186 must deliver the protected pickup endpoints. Verify real first and
-  repeat pickups, atomicity, rate limiting, coordinator history, and mobile
-  HTTPS device behavior before enabling R4 for live use.
-- AID-180 and AID-182 cover the dedicated R5 report. AID-183 and AID-196 cover
-  the real staged R1–R5 acceptance run. TDD T-06 requires 10 eligible assigned,
-  6 collected, 4 pending, and a separate zero-pickup case with access checks.
-- Rawan's final approval and the internship's submission logistics are open.
-  The PRD template calls for a single collaboratively reviewed PRD submitted
-  by the team leader. The TDD template calls for one coherent team TDD with
-  architecture and ER diagrams and synthetic examples. The internal Notion
-  source was inaccessible through the connected web lookup. Confirm the
-  deadline, intake channel, naming and other package requirements before
-  submission.
+- Live QR eligibility, first pickup, repeated pickup rejection, and
+  inactive-household rejection require an active synthetic distribution.
+- Distribution creation currently reports an unresolved previous creation.
+  Coordinate reconciliation and deployment with the distribution owners.
+- Physical mobile HTTPS camera and lost-response verification remain open.
+- Reporting migration `20261213000150` and the dedicated reporting endpoint
+  were not deployed at the recorded environment inspection.
+- Complete staged R1-R5 acceptance, including TDD T-06:
+  10 eligible assigned, 6 collected and 4 pending.
+- Obtain Rawan's approval and confirm TechTalks submission requirements.
+- Record the approved staging revision and final synthetic demonstration.
+- Production QR activation remains subject to the team release gates.
