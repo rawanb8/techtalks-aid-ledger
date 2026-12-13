@@ -63,6 +63,18 @@ test("zero pickups remain ten pending", async ({ page }) => {
   await totals(page, [10, 0, 10]);
 });
 
+test("coordinator activates a planned round before QR verification", async ({ page }) => {
+  await signIn(page);
+  const round = await seed(page, true, "planned");
+  await page.goto("/distributions/" + round.id);
+  await page.getByRole("button", { name: "Activate round", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm activation", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Verify pickups", exact: true })).toBeVisible();
+  await totals(page, [10, 0, 10]);
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Verify pickups", exact: true })).toBeVisible();
+});
+
 test("report reads the merged handler and refreshes authoritative eligibility totals", async ({
   page,
 }) => {
