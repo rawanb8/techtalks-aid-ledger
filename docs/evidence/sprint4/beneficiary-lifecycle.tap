@@ -1,0 +1,11 @@
+1..10
+ok 1 - coordinator cannot directly deactivate via browser
+ok 2 - volunteer cannot directly deactivate
+ok 3 - coordinator cannot directly reactivate via browser
+ok 4 - volunteer cannot directly reactivate
+ok 5 - inactive household cannot receive a new assignment
+ok 6 - confirmed duplicate cannot receive a new assignment
+ok 7 - rejections leave no assignment
+ok 8 - deactivation preserves historical pickup
+ok 9 - privileged reactivation restores assignment eligibility
+ok 10 - reactivation preserves historical pickup

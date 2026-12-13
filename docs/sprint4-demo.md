@@ -33,6 +33,8 @@ credentials, personal records or QR tokens.
 - [Synthetic mobile duplicate review](evidence/sprint4/duplicate-review-mobile.png)
 - [Synthetic desktop pickup receipt](evidence/sprint4/pickup-desktop.png)
 - [Synthetic mobile pickup receipt](evidence/sprint4/pickup-mobile.png)
+- [Directory interaction video](evidence/sprint4/directory-demo.webm)
+- [Duplicate review interaction video](evidence/sprint4/duplicate-review-demo.webm)
 - [Release and verification record](sprint4-release.md)
 
 | Teammate | Verified contribution |
