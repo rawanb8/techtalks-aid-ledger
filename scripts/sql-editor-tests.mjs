@@ -130,6 +130,10 @@ const blocks = suites.map((file) => {
         PERFORM set_config('lock_timeout', '5s', true);
         -- The suites expect empty tables: existing rows are removed for this
         -- subtransaction only (other sessions still see them) and restored below.
+        -- Audit tables added later reference households and staff: clear them first.
+        IF to_regclass('private.beneficiary_status_events') IS NOT NULL THEN
+            EXECUTE 'DELETE FROM private.beneficiary_status_events';
+        END IF;
         DELETE FROM public.pickups;
         DELETE FROM public.round_beneficiaries;
         DELETE FROM public.round_items;
