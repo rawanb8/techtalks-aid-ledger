@@ -37,6 +37,29 @@ function adapter() {
   } satisfies DistributionReadAdapter;
 }
 
+describe("round workflow navigation", () => {
+  it.each(["active", "completed", "cancelled", "planned"] as const)(
+    "preserves reporting and applicable pickup navigation for %s rounds",
+    async (status) => {
+      const client = adapter();
+      client.detail.mockResolvedValue({ ...round, status });
+      render(<AuthoritativeDistributionDetails roundId={round.id} adapter={client} />);
+      expect(await screen.findByRole("link", { name: "View report" })).toHaveAttribute(
+        "href",
+        `/reports?round_id=${round.id}`,
+      );
+      if (status === "active") {
+        expect(screen.getByRole("link", { name: "Verify pickups" })).toHaveAttribute(
+          "href",
+          `/verify?round_id=${round.id}`,
+        );
+      } else {
+        expect(screen.queryByRole("link", { name: "Verify pickups" })).not.toBeInTheDocument();
+      }
+    },
+  );
+});
+
 describe("authoritative distribution list", () => {
   it("uses returned ranges, combines controls, resets paging and retries the same filtered query", async () => {
     const client = adapter();

@@ -24,8 +24,12 @@ const mocks = vi.hoisted(() => ({
   single: vi.fn(),
   createClient: vi.fn(),
   getAll: vi.fn(() => [{ name: "session", value: "test-session" }]),
+  loadRoundReport: vi.fn(async () => ({ status: "unavailable" })),
 }));
 
+vi.mock("../../src/features/reporting/report-source", () => ({
+  loadRoundReport: mocks.loadRoundReport,
+}));
 vi.mock("@supabase/ssr", () => ({ createServerClient: mocks.createClient }));
 vi.mock("../../src/lib/supabase/config", () => ({
   getSupabasePublicConfig: () => ({ url: "https://example.supabase.co", publicKey: "test-key" }),
@@ -142,6 +146,36 @@ const sharedPages = [
   [ROUTES.verify, VerifyPage],
 ] as const;
 const storedRoundId = "40000000-0000-4000-8000-000000000001";
+const openReport = () =>
+  ReportsPage({ searchParams: Promise.resolve({ round_id: storedRoundId }) });
+
+describe("report reads", () => {
+  it("loads the selected round only for a verified coordinator", async () => {
+    setProfile("coordinator");
+    expect(await openReport()).toBeTruthy();
+    expect(mocks.loadRoundReport).toHaveBeenCalledExactlyOnceWith(storedRoundId);
+  });
+
+  it("rejects volunteers before loading the report", async () => {
+    await expect(openReport()).rejects.toThrow("REDIRECT:/dashboard");
+    expect(mocks.loadRoundReport).not.toHaveBeenCalled();
+  });
+
+  it("rejects guests before loading the report", async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    await expect(openReport()).rejects.toThrow("REDIRECT:/login");
+    expect(mocks.loadRoundReport).not.toHaveBeenCalled();
+  });
+
+  it("does not read a report for an ambiguous round selection", async () => {
+    setProfile("coordinator");
+    await ReportsPage({
+      searchParams: Promise.resolve({ round_id: [storedRoundId, storedRoundId] }),
+    });
+    expect(mocks.loadRoundReport).not.toHaveBeenCalled();
+  });
+});
+
 const coordinatorPages = [
   [ROUTES.duplicates, DuplicatesPage],
   [ROUTES.distributions, DistributionsPage],
