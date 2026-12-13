@@ -216,3 +216,44 @@ test("permission denial can be closed without making a pickup request", async ({
   await expect(page.getByRole("button", { name: "Start scanner" })).toBeEnabled();
   expect(requests).toBe(0);
 });
+
+test("rejected checks show safe guidance and never offer confirmation", async ({ page }, info) => {
+  const cases: readonly (readonly [number, string, string])[] = [
+    [400, "INVALID_INPUT", "Scan a valid AidLedger code and select an active round."],
+    info.project.name === "coordinator"
+      ? [409, "NOT_ASSIGNED", "Household is not assigned to this round."]
+      : [404, "NOT_FOUND", "Code or round unavailable. Check the selected round and scan again."],
+    [409, "INELIGIBLE", "Household is not eligible for this pickup. Ask a coordinator."],
+    info.project.name === "coordinator"
+      ? [409, "ROUND_INACTIVE", "Select an active round."]
+      : [404, "NOT_FOUND", "Code or round unavailable. Check the selected round and scan again."],
+    [403, "FORBIDDEN", "Your account cannot verify this pickup."],
+  ] as const;
+  let checked = 0;
+  await page.route("**/functions/v1/verify-pickup", (route) => {
+    if (route.request().method() === "OPTIONS")
+      return route.fulfill({ status: 204, headers: corsHeaders });
+    expect(route.request().postDataJSON()).toEqual({
+      qr_token: token,
+      round_id: roundId,
+      confirm: false,
+    });
+    const [status, code] = cases[checked++];
+    return route.fulfill({
+      status,
+      headers: corsHeaders,
+      json: {
+        success: false,
+        error: { code, message: "Synthetic internal detail" },
+      },
+    });
+  });
+  await page.goto("/verify");
+  for (const [, , message] of cases) {
+    await page.getByRole("button", { name: "Start scanner" }).click();
+    await expect(page.getByRole("alert").getByText(message, { exact: true })).toBeVisible();
+    await expect(page.getByText("Synthetic internal detail")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Confirm pickup" })).toHaveCount(0);
+  }
+  expect(checked).toBe(cases.length);
+});
