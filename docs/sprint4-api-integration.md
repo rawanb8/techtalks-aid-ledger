@@ -1,5 +1,9 @@
 # Sprint 4 API integration
 
+For current backend availability and release evidence, see
+[the final verification handoff](sprint4-final-verification.md). The findings
+below record the earlier b2f1a24 inspection.
+
 Based on fetched main `b2f1a24`, inspected 13 December 2026.
 
 ## Implemented boundaries
