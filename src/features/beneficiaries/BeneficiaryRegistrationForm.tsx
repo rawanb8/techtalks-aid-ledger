@@ -1,5 +1,7 @@
 "use client";
 
+import { PickupQrCard } from "../pickups/PickupQrCard";
+
 import { ArrowRight, CircleCheck, MapPin, Phone, ShieldCheck, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -369,13 +371,8 @@ export function BeneficiaryRegistrationForm() {
                       <code className="break-all">{receipt.id}</code>
                     </dd>
                   </div>
-                  <div>
-                    <dt className="font-semibold">QR token</dt>
-                    <dd>
-                      <code className="break-all">{receipt.qr_token}</code>
-                    </dd>
-                  </div>
                 </dl>
+                <PickupQrCard token={receipt.qr_token} />
                 {receipt.possible_duplicates.length > 0 && (
                   <p className="mt-3 rounded-lg border border-[#e9d1a4] bg-[#faf2df] p-3 text-[#6e4b23]">
                     Possible duplicate matches ({receipt.possible_duplicates.length}). Pending

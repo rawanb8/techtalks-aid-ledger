@@ -201,7 +201,9 @@ test("registration preserves details on Back and displays the mocked saved resul
   const result = page.getByRole("status", { name: "Registration result" });
   await expect(result).toContainText("Household registered");
   await expect(result).toContainText("d3cf6deb-a027-4017-a28c-85e63faf9ff4");
-  await expect(result).toContainText("11a0de74-fcfd-43bd-99b7-b8a56cb6f7b6");
+  await expect(result).not.toContainText("11a0de74-fcfd-43bd-99b7-b8a56cb6f7b6");
+  const qrCard = page.getByRole("img", { name: "Household pickup QR card" });
+  await expect(qrCard).toHaveAttribute("src", /^data:image\/png;base64,/);
   await expect(result).toContainText("Haddad Family was saved successfully.");
   await expect(result).toContainText("Possible duplicate matches (1). Pending coordinator review.");
   await page.setViewportSize({ width: 375, height: 900 });

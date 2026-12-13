@@ -5,7 +5,12 @@ import { BeneficiaryRegistrationForm } from "../../../src/features/beneficiaries
 import type { BeneficiaryRegistrationData } from "../../../src/types/beneficiary-registration";
 import { ROUTES } from "../../../src/config/routes";
 
-const invoke = vi.hoisted(() => vi.fn());
+const { invoke, toDataURL } = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  toDataURL: vi.fn(async () => "data:image/png;base64,fixture"),
+}));
+
+vi.mock("qrcode", () => ({ toDataURL }));
 
 vi.mock("../../../src/lib/supabase/browser", () => ({
   getSupabaseBrowserClient: () => ({ functions: { invoke } }),
@@ -135,7 +140,9 @@ describe("beneficiary registration form", () => {
     const result = await screen.findByRole("status", { name: "Registration result" });
     expect(result).toHaveTextContent("Household registered");
     expect(result).toHaveTextContent(saved.id);
-    expect(result).toHaveTextContent(saved.qr_token);
+    expect(result).not.toHaveTextContent(saved.qr_token);
+    expect(await screen.findByRole("img", { name: "Household pickup QR card" })).toBeVisible();
+    expect(toDataURL).toHaveBeenCalledWith("aidledger:v1:" + saved.qr_token, expect.any(Object));
     expect(screen.getByRole("link", { name: "View beneficiaries" })).toHaveAttribute(
       "href",
       ROUTES.beneficiaries,

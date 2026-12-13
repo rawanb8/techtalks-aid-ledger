@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { requireRouteAccess } from "@/src/lib/auth/server";
 import { ROUTES } from "@/src/config/routes";
 
-import { ModulePlaceholder } from "@/src/components/layout/ModulePlaceholder";
+import { Alert } from "@/src/components/ui/Alert";
+import { PageHeader } from "@/src/components/ui/PageHeader";
+import { PickupVerification } from "@/src/features/pickups/PickupVerification";
 
 // Wait for the verified staff session before rendering this page.
 export const instant = false;
@@ -12,12 +14,16 @@ export const metadata: Metadata = {
 };
 
 export default async function VerifyPage() {
-  await requireRouteAccess(ROUTES.verify);
-  return (
-    <ModulePlaceholder
-      moduleId="verify"
-      imageSrc="/images/aid-handover.webp"
-      imageAlt="A volunteer hands a parcel to a smiling woman at a distribution point."
-    />
-  );
+  const { userId } = await requireRouteAccess(ROUTES.verify);
+  if (process.env.AIDLEDGER_QR_PICKUP_ENABLED !== "1") {
+    return (
+      <>
+        <PageHeader title="QR verification" />
+        <Alert tone="warning" title="Pickup verification unavailable">
+          The pickup service has not been enabled for this environment.
+        </Alert>
+      </>
+    );
+  }
+  return <PickupVerification userId={userId} />;
 }

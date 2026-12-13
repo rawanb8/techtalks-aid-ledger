@@ -2,10 +2,15 @@ import { defineConfig } from "@playwright/test";
 
 // Local auth only. Registration responses are explicitly mocked by the browser suite.
 process.env.AIDLEDGER_REGISTRATION_UI_TEST = "1";
+process.env.AIDLEDGER_QR_PICKUP_ENABLED = "1";
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testMatch: ["beneficiary-registration.spec.ts", "beneficiary-integration.spec.ts"],
+  testMatch: [
+    "beneficiary-registration.spec.ts",
+    "beneficiary-integration.spec.ts",
+    "pickup-verification.spec.ts",
+  ],
   workers: 1,
   timeout: 60000,
   expect: { timeout: 15000 },
