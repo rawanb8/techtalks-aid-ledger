@@ -63,7 +63,7 @@ test.beforeEach(async ({ page }, info) => {
 
 test("both staff roles can search authorized records and recover directory states", async ({
   page,
-}) => {
+}, info) => {
   let state = "loading";
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -106,7 +106,13 @@ test("both staff roles can search authorized records and recover directory state
     await expect(page.getByText(status, { exact: true })).toBeVisible();
   await expect(page.getByText("Not provided")).toBeVisible();
   const search = page.getByRole("searchbox", { name: "Search beneficiaries" });
+  const statusFilter = page.getByRole("combobox", { name: "Household status" });
+  await statusFilter.selectOption("inactive");
+  await expect(page.getByRole("heading", { name: original.family_name })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Synthetic Elm" })).toHaveCount(0);
   await search.fill("ELM");
+  await expect(page.getByText("No matching beneficiaries")).toBeVisible();
+  await statusFilter.selectOption("all");
   await expect(page.getByRole("heading", { name: "Synthetic Elm" })).toBeVisible();
   await expect(page.getByRole("heading", { name: household.family_name, exact: true })).toHaveCount(
     0,
@@ -121,6 +127,7 @@ test("both staff roles can search authorized records and recover directory state
   await page.setViewportSize({ width: 375, height: 900 });
   await search.fill("");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  await page.screenshot({ path: "build/directory-" + info.project.name + "-mobile.png", fullPage: true });
   state = "empty";
   await page.getByRole("button", { name: "Refresh beneficiaries" }).click();
   await expect(page.getByText("No beneficiaries yet")).toBeVisible();
@@ -262,6 +269,9 @@ for (const decision of ["confirmed", "dismissed", "conflict", "network"] as cons
     expect(reads).toBeGreaterThan(readsBeforeDecision);
     expect(householdReads).toBe(1);
     await page.screenshot({ path: `build/review-${decision}-mobile.png`, fullPage: true });
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Review Synthetic Cedar and Synthetic Elm" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Review Synthetic Cedar and Synthetic Cedar Original" })).toHaveCount(0);
     // Entering the directory must read again, reflecting the authoritative status.
     await page.goto("/beneficiaries");
     await expect(

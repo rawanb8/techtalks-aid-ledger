@@ -17,6 +17,7 @@ import { readBeneficiaries, searchBeneficiaries, type DirectoryBeneficiary } fro
 export function BeneficiaryDirectory() {
   const [records, setRecords] = useState<DirectoryBeneficiary[]>([]);
   const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const generation = useRef(0);
@@ -48,7 +49,9 @@ export function BeneficiaryDirectory() {
     return cancelReads;
   }, [refresh, cancelReads]);
 
-  const matches = searchBeneficiaries(records, search);
+  const matches = searchBeneficiaries(records, search).filter(
+    (record) => status === "all" || record.status === status,
+  );
   return (
     <>
       <PageHeader
@@ -74,6 +77,22 @@ export function BeneficiaryDirectory() {
             placeholder="Family name or full UUID"
           />
         </div>
+        <div className="w-full sm:w-auto">
+          <label htmlFor="beneficiary-status" className="mb-2 block text-sm font-semibold">
+            Household status
+          </label>
+          <select
+            id="beneficiary-status"
+            className="min-h-11 w-full rounded-xl border border-line-strong bg-surface px-3 text-sm"
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+          >
+            <option value="all">All statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="duplicate">Duplicate</option>
+          </select>
+        </div>
         <Button variant="secondary" onClick={() => void refresh()} disabled={loading}>
           Refresh beneficiaries
         </Button>
@@ -98,7 +117,7 @@ export function BeneficiaryDirectory() {
         <EmptyState
           icon="search"
           title="No matching beneficiaries"
-          description="Try another family name or the full beneficiary UUID."
+          description="Try another name or UUID, or change the status filter."
         />
       ) : (
         <section aria-label="Beneficiary records" className="grid gap-4 lg:grid-cols-2">
