@@ -10,7 +10,7 @@ Guests have no access to operational records.
 | R1 | Protected household registration and directory with search and status filters. |
 | R2 | Possible matches at registration and a coordinator-only review queue with confirm and dismiss actions. |
 | R3 | Protected distribution creation, assignment and round details, including authorized whole-round counts. |
-| R4 | QR card generation and an environment-gated scanner, eligibility preview, explicit confirmation and outcome lookup. The secure AID-186 backend is merged and deployed on AidLedger-Dev; full live pickup acceptance remains pending. |
+| R4 | QR card generation and an environment-gated scanner, eligibility preview, explicit confirmation and outcome lookup. The secure AID-186 backend is merged and deployed on AidLedger-Dev; Live successful pickup, duplicate rejection and ineligible household rejection were verified on AidLedger-Dev. Physical mobile HTTPS and live recovery verification remain pending. |
 | R5 | Coordinator-only round totals are available on distribution details. The dedicated reporting implementation is merged; hosted deployment and R5 acceptance remain pending. |
 
 ## Run locally

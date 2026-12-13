@@ -40,7 +40,7 @@ credentials, personal records or QR tokens.
 | Teammate | Verified contribution |
 | --- | --- |
 | Rama Marwan Mohammad | Beneficiary-directory and review UI contributions (`9ea6f27`, `1ba821c`, `d23beb8`), distribution read/UX work in PR #16, QR preparation in PR #17, Sprint 4 frontend, protected beneficiary lifecycle at commit 8474d81, and live directory, duplicate-review and lifecycle verification. |
-| Rawan Al Basha | Integrated shared routes, registration, directory and review in PR #15, implemented protected distribution creation and assignment in PRs #25 and #26, and coordinated design work. Reporting implementation was also integrated through PRs #35 and #37. Reporting implementation was also integrated through PRs #35 and #37. Release approval is pending. |
+| Rawan Al Basha | Integrated shared routes, registration, directory and review in PR #15, implemented protected distribution creation and assignment in PRs #25 and #26, and coordinated design work. Reporting implementation was also integrated through PRs #35 and #37. Release approval is pending. |
 | Yasmine El Hariri | Backend permissions and duplicate detection (`c2ca9b5`, `ff64dc7`), QR contract PR #19, SQL test environment and distribution QA in PRs #18, #22 and #29. Implemented the QR pickup backend in PR #36, now deployed on AidLedger-Dev. |
 | Aya Hajjaoui | Google Auth and registration API (`69a1c12`, `952c038`), registration verification in PR #21, distribution integration and regression evidence in PRs #23 and #24, and Sprint 4 workflow integration in PR #34. |
 
@@ -59,8 +59,20 @@ confirmation and dismissal, and lifecycle status changes have passed manual
 development-environment verification.
 
 The QR backend is deployed and both CORS checks pass. The QR screen is
-accessible locally. The remaining pickup demonstration requires an active
-synthetic distribution with assigned eligible households.
+accessible locally. Live QR pickup and rejection scenarios have been verified using QR Test Round (synthetic).
 
 Existing videos and screenshots remain fixture-based evidence. A complete
 hosted R1-R5 recording and final approval are still required.
+
+
+## Latest acceptance evidence
+
+- Successful QR pickup: PASS.
+- Duplicate pickup rejection: PASS.
+- Ineligible household rejection: PASS.
+- Three live screenshots captured.
+- PRD and TDD updated.
+- Existing automated verification evidence retained.
+
+Pending: hosted demonstration, physical mobile testing,
+live recovery, R5 acceptance and final approval.

@@ -58,7 +58,7 @@ and pushed directly to main at commit `8474d81`.
 - Assignment eligibility, authorization, auditing and historical pickup
   preservation were verified by local database tests.
 
-Live inactive-household QR pickup rejection remains pending.
+Live ineligible-household QR pickup rejection was verified on 13 December 2026.
 
 ## Live verification update - 13 December 2026
 
@@ -83,8 +83,7 @@ After integrating teammate changes through revision `74e8316`:
 
 ## Release checks still open
 
-- Live QR eligibility, first pickup, repeated pickup rejection, and
-  inactive-household rejection require an active synthetic distribution.
+- Physical mobile HTTPS and live lost-response recovery remain pending.
 - Distribution creation currently reports an unresolved previous creation.
   Coordinate reconciliation and deployment with the distribution owners.
 - Physical mobile HTTPS camera and lost-response verification remain open.
@@ -95,3 +94,20 @@ After integrating teammate changes through revision `74e8316`:
 - Obtain Rawan's approval and confirm TechTalks submission requirements.
 - Record the approved staging revision and final synthetic demonstration.
 - Production QR activation remains subject to the team release gates.
+
+
+## Live QR acceptance results - 13 December 2026
+
+Environment: AidLedger-Dev
+Distribution: QR Test Round (synthetic)
+
+| Test | Result |
+| --- | --- |
+| Family 01 - First pickup | PASS |
+| Family 01 - Repeated pickup rejection | PASS |
+| Family 02 - Ineligible household rejection | PASS |
+
+Screenshots were captured for all three scenarios.
+PRD and TDD updates are completed.
+Physical mobile HTTPS testing, live lost-response recovery,
+R5 acceptance and final release approval remain pending.
