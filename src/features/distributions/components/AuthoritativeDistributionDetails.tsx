@@ -88,6 +88,14 @@ function StoredAssignments({
             <ActionLink href={reportHref(round.id)} variant="secondary" size="sm">
               View report
             </ActionLink>
+            {round.status === "active" && (
+              <ActionLink
+                href={`${ROUTES.verify}?round_id=${encodeURIComponent(round.id)}`}
+                variant="secondary"
+              >
+                Verify pickups
+              </ActionLink>
+            )}
           </div>
         }
       />
