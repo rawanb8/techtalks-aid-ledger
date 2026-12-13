@@ -11,6 +11,7 @@ import {
 } from "react";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 import { createDistribution } from "./distribution-write-api";
+import { refreshDistributionReads } from "./distribution-invalidation";
 import { validateProtectedDistribution, type DistributionFields } from "./distribution-validation";
 
 type Result = Awaited<ReturnType<typeof createDistribution>>;
@@ -191,6 +192,7 @@ function useCreationState(coordinatorId: string) {
       // The response is definitive, but a new creation must wait for reconciliation.
     }
     if (result.outcome === "confirmed") {
+      refreshDistributionReads();
       setFields(emptyFields);
       transition({ status: "confirmed", result, markerCleared });
     } else {
