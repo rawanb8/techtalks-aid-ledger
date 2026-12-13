@@ -30,7 +30,7 @@ async function totals(page: Page, values: number[]) {
   ].entries()) {
     await expect(
       page
-        .locator("dl > div")
+        .locator("dl:visible > div")
         .filter({
           has: page.locator("dt", { hasText: label }),
         })
@@ -61,6 +61,35 @@ test("zero pickups remain ten pending", async ({ page }) => {
   const round = await seed(page, true);
   await page.goto("/distributions/" + round.id);
   await totals(page, [10, 0, 10]);
+});
+
+test("coordinator activates a planned round before QR verification", async ({ page }) => {
+  await signIn(page);
+  const round = await seed(page, true, "planned");
+  await page.goto("/distributions/" + round.id);
+  await page.getByRole("button", { name: "Activate round", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm activation", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Verify pickups", exact: true })).toBeVisible();
+  await totals(page, [10, 0, 10]);
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Verify pickups", exact: true })).toBeVisible();
+});
+
+test("report reads the merged handler and refreshes authoritative eligibility totals", async ({
+  page,
+}) => {
+  await signIn(page);
+  const round = await seed(page);
+  await page.goto("/distributions/" + round.id);
+  await page.getByRole("link", { name: "View report", exact: true }).click();
+  await expect(page.getByRole("heading", { name: round.name })).toBeVisible();
+  await totals(page, [10, 6, 4]);
+  await page.request.post("http://127.0.0.1:54329/__test__/inactivate-household", {
+    data: { id: "a1290000-0000-4000-8000-000000000010" },
+  });
+  await page.getByRole("button", { name: "Refresh report" }).click();
+  await totals(page, [10, 6, 3]);
+  await expect(page.getByText("Ineligible uncollected households", { exact: true })).toBeVisible();
 });
 
 test("completed rounds have no pickup shortcut", async ({ page }) => {

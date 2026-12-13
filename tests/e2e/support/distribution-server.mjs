@@ -6,6 +6,8 @@ import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { createDistributionHandler } from "../../../supabase/functions/create-distribution/handler.ts";
 import { createAssignmentHandler } from "../../../supabase/functions/manage-round-assignment/handler.ts";
+import { createRoundReportHandler } from "../../../supabase/functions/round-report/handler.ts";
+import { createRoundManagementHandler } from "../../../supabase/functions/manage-distribution-round/handler.ts";
 
 const user = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -329,6 +331,66 @@ const fixture = createServer(async (request, response) => {
   }
   const url = new URL(request.url, "http://127.0.0.1");
   const path = url.pathname;
+  if (path === "/functions/v1/manage-distribution-round") {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const result = await createRoundManagementHandler({
+      allowedOrigins: ["http://localhost:3100"],
+      verifyUser: async (value) => ({
+        data: { user: value === token ? user : value === volunteerToken ? volunteerUser : null },
+        error: null,
+      }),
+      findStaff: async (id) => ({
+        data: { role: id === user.id ? "coordinator" : "volunteer" },
+        error: null,
+      }),
+      transition: async ({ p_round_id, p_status }) => {
+        const round = rounds.get(p_round_id);
+        if (!round) return { data: null, error: { code: "AL404" } };
+        if (round.status !== "planned" || p_status !== "active")
+          return {
+            data: null,
+            error: { code: "AL409", details: '{"reason":"transition_not_allowed"}' },
+          };
+        round.status = p_status;
+        return { data: { round }, error: null };
+      },
+      item: async () => ({ data: null, error: { code: "AL400" } }),
+    })(
+      new Request(url, {
+        method: request.method,
+        headers: request.headers,
+        body: Buffer.concat(chunks),
+      }),
+    );
+    for (const [name, value] of result.headers) response.setHeader(name, value);
+    response.writeHead(result.status);
+    response.end(await result.text());
+    return;
+  }
+  if (path === "/functions/v1/round-report") {
+    const result = await createRoundReportHandler({
+      allowedOrigins: ["http://localhost:3100"],
+      verifyUser: async (value) => ({
+        data: { user: value === token ? user : value === volunteerToken ? volunteerUser : null },
+        error: null,
+      }),
+      findStaff: async (id) => ({
+        data: { role: id === user.id ? "coordinator" : "volunteer" },
+        error: null,
+      }),
+      report: async ({ p_round_id }) => ({
+        data: rounds.has(p_round_id)
+          ? { round: rounds.get(p_round_id), stats: stats(p_round_id) }
+          : null,
+        error: rounds.has(p_round_id) ? null : { code: "AL404" },
+      }),
+    })(new Request(url, { method: request.method, headers: request.headers }));
+    for (const [name, value] of result.headers) response.setHeader(name, value);
+    response.writeHead(result.status);
+    response.end(await result.text());
+    return;
+  }
   if (
     ["/functions/v1/create-distribution", "/functions/v1/manage-round-assignment"].includes(path)
   ) {
