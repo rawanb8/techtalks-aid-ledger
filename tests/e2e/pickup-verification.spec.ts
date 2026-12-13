@@ -48,6 +48,20 @@ test.beforeAll(() => {
 });
 
 test.beforeEach(async ({ page }, info) => {
+  page.on("console", (message) => {
+    if (message.text().startsWith("Synthetic camera failure:")) console.error(message.text());
+  });
+  await page.addInitScript(() => {
+    const getMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (...args) => {
+      try {
+        return await getMedia(...args);
+      } catch (error) {
+        console.error("Synthetic camera failure:", String(error));
+        throw error;
+      }
+    };
+  });
   const response = await page.request.post(
     "http://127.0.0.1:54329/auth/v1/token?role=" + info.project.name,
   );
