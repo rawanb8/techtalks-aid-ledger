@@ -1,5 +1,6 @@
 /// <reference lib="deno.ns" />
 import { createClient } from "@supabase/supabase-js";
+import { durableMutationLimit } from "../_shared/mutation-rate-limit.ts";
 import { createDistributionHandler } from "./handler.ts";
 
 const admin = createClient(
@@ -18,6 +19,7 @@ Deno.serve(
     verifyUser: (token) => admin.auth.getUser(token),
     findStaff: (id) => admin.from("users").select("role").eq("id", id).maybeSingle(),
     create: (args) => admin.rpc("create_distribution_round", args),
-    // No shared limiter exists in this repository. Deployment dependency: docs/AID-128-creation.md.
+    // AID-228: shared durable per-staff quota (migration 20261220000200).
+    rateLimit: durableMutationLimit((fn, args) => admin.rpc(fn, args), "create_round"),
   }),
 );

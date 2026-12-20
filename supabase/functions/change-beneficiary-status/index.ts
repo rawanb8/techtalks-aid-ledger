@@ -1,5 +1,6 @@
 /// <reference lib="deno.ns" />
 import { createClient } from "@supabase/supabase-js";
+import { durableMutationLimit } from "../_shared/mutation-rate-limit.ts";
 import { createLifecycleHandler } from "./handler.ts";
 
 const admin = createClient(
@@ -23,5 +24,6 @@ Deno.serve(
     verifyUser: (token) => admin.auth.getUser(token),
     findStaff: (id) => admin.from("users").select("role").eq("id", id).maybeSingle(),
     change: (args) => admin.rpc("change_beneficiary_status", args),
+    rateLimit: durableMutationLimit((fn, args) => admin.rpc(fn, args), "change_status"),
   }),
 );
