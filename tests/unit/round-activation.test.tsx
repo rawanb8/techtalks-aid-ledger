@@ -33,6 +33,7 @@ it("uses the approved transition endpoint and validates the receipt", async () =
   expect(await activateRound(id)).toBe("confirmed");
   expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith("manage-distribution-round", {
     body: { action: "transition", round_id: id, status: "active" },
+    timeout: 15_000,
   });
 });
 

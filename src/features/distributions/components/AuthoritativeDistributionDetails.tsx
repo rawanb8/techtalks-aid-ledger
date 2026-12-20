@@ -14,7 +14,7 @@ import { useDistributionDetails, useRoundBeneficiaries } from "../use-distributi
 import { AssignmentPagination } from "./AssignmentPagination";
 import { DistributionReadFailure } from "./DistributionReadFailure";
 import { DistributionStatus } from "./DistributionStatus";
-import { RoundActivation } from "./RoundActivation";
+import { RoundTransitions } from "./RoundActivation";
 
 const dateTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
@@ -114,9 +114,12 @@ function StoredAssignments({
           </div>
         ))}
       </dl>
-      {round.status === "planned" && (
+      {(round.status === "planned" || round.status === "active") && (
         <div className="mt-5">
-          <RoundActivation roundId={round.id} />
+          <RoundTransitions
+            roundId={round.id}
+            targets={round.status === "planned" ? ["active", "cancelled"] : ["completed"]}
+          />
         </div>
       )}
       <div className="my-5 flex flex-wrap items-center justify-between gap-3">
