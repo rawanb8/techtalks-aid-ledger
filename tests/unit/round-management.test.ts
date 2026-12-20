@@ -403,3 +403,21 @@ it.each(["cancelled", "completed"])(
     });
   },
 );
+
+it.each([
+  create,
+  { ...create, action: "update_item", item_id: itemId },
+  { action: "delete_item", round_id: roundId, item_id: itemId },
+])("guards item operation %j before mutation and preserves lock conflicts", async (body) => {
+  deps.findStaff.mockResolvedValueOnce({ data: { role: "volunteer" }, error: null });
+  await failure(await post(body), 403, "FORBIDDEN");
+  await failure(await post(body, { Authorization: "" }), 401, "SIGN_IN_REQUIRED");
+  expect(deps.item).not.toHaveBeenCalled();
+  deps.item.mockResolvedValueOnce({
+    data: null,
+    error: { code: "AL409", details: '{"reason":"items_locked"}' },
+  });
+  await failure(await post(body), 409, "ROUND_ITEMS_LOCKED");
+  expect(deps.item).toHaveBeenCalledOnce();
+  expect(deps.transition).not.toHaveBeenCalled();
+});
