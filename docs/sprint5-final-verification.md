@@ -1,5 +1,9 @@
 # Sprint 5 verification and remaining work
 
+The [final website audit](final-website-audit.md) and the follow-up below record
+the later interactive page review and UI repairs. Earlier results below remain
+historical evidence for their stated source revision.
+
 20 December 2026. Starting revision `d7cbca8` on
 `feature/AID-220-224-sprint5-ui`. Verified source follow-up is `15dd502`. The documentation commit carrying this
 record contains the evidence and records that exact source revision. No PR, main merge, Jira transition or deployment
@@ -120,3 +124,51 @@ consent/origin contract before the remaining AID-222 integration can be finished
 Rawan owns shared-document coordination and formal release decisions. Rama still
 needs the physical HTTPS mobile run and final demo/acceptance recording. No real
 household data is authorized for this synthetic release.
+
+## Final website audit follow-up
+
+20 December 2026, starting from `eb8b2ac`. Reviewed the running application with
+synthetic coordinator/volunteer sessions and actual browser form/navigation
+actions. The [page-by-page record](final-website-audit.md) identifies controls,
+fixes, evidence boundaries and external dependencies.
+
+Fixed stale pending logout state after a later sign-in, mobile navigation's
+incorrect expanded announcement, misleading dashboard empty-state claims and
+duplicate brand text in browser titles. Dashboard now links to households and
+the role's permitted distribution workflow. Permissions, registration recovery,
+QR contracts and existing backend operations are unchanged.
+
+| Focused verification | Actual outcome |
+| --- | --- |
+| `npm test -- tests/unit/auth-server.test.tsx` | 52/52 passed. Viewport mock updated for the shell's media-query subscription. |
+| `npm run typecheck` | Initial new Playwright config had a union-type error. Explicit server configuration fixed it; the following run passed. |
+| `npm run lint` | No errors, same two existing unused-variable warnings in the unrelated registration recovery SQL runner. |
+| Website audit route/navigation matrix | 10/10 passed, coordinator and volunteer at 375, 390, 768, 1024 and 1440px. Twelve page variants per case, including historical lookup and selected/unselected reports, stored directory readback, active-round selection, direct-route denial, overflow and drawer keyboard/expanded state. |
+| Logout regression | 2/2 passed, repeated actor switches and signing in again as the same actor. Each new session can log out. |
+| Aid-item/lifecycle regression | 1/1 passed after fixing the new fixture's delete RPC action. Add, edit, reload, keep item, confirmed removal, keep round, cancellation and read-only reload. One volunteer case intentionally skipped because this is coordinator-only; role denial was checked by the matrix. |
+| Long-name mobile acceptance | 2/2 passed after correcting the test's success-message locator. Both roles registered a long synthetic name and searched it; coordinator also created a long-named round and opened assignment. No document overflow at 375px. |
+| Full unit suite / production build | Not rerun. This audit reused prior evidence and focused on changed functionality, as requested. |
+
+Total new browser coverage is **15 distinct passing cases**, with one deliberate
+coordinator-only skip. They were run incrementally, not as one clean full-suite
+invocation. First attempt failed all 13 executable cases at an ambiguous hidden
+cached-page heading. Correcting the locator produced 12 passes and the fixture
+delete failure. Only the failed item scenario and added long-name checks were
+then run. The two long-name checks initially stopped on an incorrect success-text
+assertion; both passed after correcting it. No failed assertion was waived.
+
+Commands used `npx --no-install playwright test --config playwright.website-audit.config.ts`,
+then `--last-failed`, a focused `--grep 'planned aid items|long household'`,
+and finally `--grep 'long household'`. The config starts its own opt-in loopback
+fixture and does not reuse an arbitrary service already on port 3100. During the
+interactive phase the audit's own server was reused explicitly; the normal
+developer server on port 3000 was not stopped or changed. Automatic screenshots
+and traces are disabled in this new spec to avoid retaining registration QR
+images; explicit directory-only screenshots are safe synthetic evidence.
+
+Previous 288 unit cases, 25 browser scenarios, targeted follow-ups, local SQL
+concurrency and hosted Dev API 10/6/4, 10/0/10, authorization and reconciliation
+results were reused for unchanged workflows. None was relabelled as newly run.
+This follow-up did not deploy schema/functions or certify a hosted frontend.
+AID-226/AID-229, real OAuth/HTTPS physical-phone camera, deployed fonts/revision,
+formal release/privacy approvals and the final demo remain as documented.

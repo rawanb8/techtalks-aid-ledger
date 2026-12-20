@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { createWebsiteAuditFixture } from "./website-audit-fixture.mjs";
 import { createDistributionHandler } from "../../../supabase/functions/create-distribution/handler.ts";
 import { createAssignmentHandler } from "../../../supabase/functions/manage-round-assignment/handler.ts";
 import { createRoundReportHandler } from "../../../supabase/functions/round-report/handler.ts";
@@ -274,6 +275,19 @@ function resetCreationFixture() {
   }
 }
 resetCreationFixture();
+const serveWebsiteAudit =
+  process.env.AIDLEDGER_WEBSITE_AUDIT_FIXTURE === "1"
+    ? createWebsiteAuditFixture({
+        user,
+        volunteerUser,
+        token,
+        volunteerToken,
+        households,
+        rounds,
+        readRows,
+        filterRounds,
+      })
+    : null;
 
 async function serveDistributionWrite(request, response, url) {
   const chunks = [];
@@ -323,7 +337,7 @@ const fixture = createServer(async (request, response) => {
     "authorization, apikey, content-type, x-client-info, x-supabase-api-version, idempotency-key, prefer, range, range-unit, accept-profile, content-profile, x-retry-count",
   );
   response.setHeader("Access-Control-Expose-Headers", "Retry-After, Content-Range");
-  response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS");
+  response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, DELETE, OPTIONS");
   response.setHeader("Content-Type", "application/json");
   if (request.method === "OPTIONS") {
     response.writeHead(204);
@@ -332,6 +346,7 @@ const fixture = createServer(async (request, response) => {
   }
   const url = new URL(request.url, "http://127.0.0.1");
   const path = url.pathname;
+  if (serveWebsiteAudit && (await serveWebsiteAudit(request, response, url))) return;
   if (path === "/functions/v1/manage-distribution-round") {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
@@ -474,11 +489,16 @@ const fixture = createServer(async (request, response) => {
       : request.headers.authorization === `Bearer ${volunteerToken}`
         ? { user: volunteerUser, role: "volunteer", name: "Demo Volunteer" }
         : undefined;
-  if (path === "/auth/v1/token")
-    response.end(
-      JSON.stringify(url.searchParams.get("role") === "volunteer" ? volunteerSession : session),
-    );
-  else if (path === "/auth/v1/user" && staff) response.end(JSON.stringify(staff.user));
+  if (path === "/auth/v1/token") {
+    let role = url.searchParams.get("role");
+    if (serveWebsiteAudit && !role) {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const input = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+      role = input.email?.startsWith("volunteer") ? "volunteer" : "coordinator";
+    }
+    response.end(JSON.stringify(role === "volunteer" ? volunteerSession : session));
+  } else if (path === "/auth/v1/user" && staff) response.end(JSON.stringify(staff.user));
   else if (path === "/auth/v1/logout" && staff) response.end("{}");
   else if (path === "/rest/v1/users" && staff)
     response.end(JSON.stringify({ id: staff.user.id, full_name: staff.name, role: staff.role }));

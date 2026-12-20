@@ -6,7 +6,7 @@ import { LoginIcon } from "@/src/features/auth/login-icon";
 import styles from "@/src/features/auth/login.module.css";
 
 export const metadata: Metadata = {
-  title: "Sign in to AidLedger",
+  title: "Sign in",
   description: "Sign in to your AidLedger workspace.",
 };
 

@@ -90,26 +90,26 @@ export const HOW_IT_WORKS = {
   note: "One household, one pickup, every round.",
 } as const;
 
-/** Empty states until records exist (same two panels as the prototype dashboard). */
+/** Stored-record shortcuts in the prototype's two-panel layout. */
 export const ACTIVITY_PANELS = [
   {
     id: "registrations",
-    title: "Recent registrations",
-    emptyTitle: "No registrations yet",
-    empty: "Households you register will appear here.",
+    title: "Registered households",
+    descriptionTitle: "Find a household",
+    description: "Search the beneficiary directory for household details and current status.",
     icon: "households",
   },
   {
     id: "activity",
-    title: "Recent activity",
-    emptyTitle: "No activity yet",
-    empty: "Pickups, new rounds, and flagged duplicates will appear here.",
+    title: "Distribution activity",
+    descriptionTitle: "Follow each pickup",
+    description: "Open the distribution workflow available to your staff role.",
     icon: "checklist",
   },
 ] as const satisfies readonly {
   id: string;
   title: string;
-  emptyTitle: string;
-  empty: string;
+  descriptionTitle: string;
+  description: string;
   icon: IconName;
 }[];

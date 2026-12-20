@@ -112,14 +112,18 @@ npm run test
 npm run build
 npm exec -- playwright test --config playwright.registration.config.ts
 npm exec -- playwright test --config playwright.distributions.config.ts
+npm exec -- playwright test --config playwright.website-audit.config.ts
 ```
 
 The Playwright configurations run the application with loopback fixtures.
 They require Chrome on Windows by default. Set `PLAYWRIGHT_CHANNEL` to a
 supported installed browser channel, or install bundled Chromium with
 `npm exec -- playwright install chromium` for environments using the bundled
-browser. Run the two configurations in sequence because they use the same
-loopback ports. Browser fixture results and database results are separate.
+browser. Run the configurations in sequence because they use the same
+loopback ports. The website-audit configuration enables an opt-in synthetic
+upstream for login, role navigation, responsive layouts, logout and aid-item
+regressions. Stop any earlier audit fixture before using a different configuration.
+Browser fixture results and database results are separate.
 
 For pgTAP, use `supabase test db` with a configured disposable Supabase stack
 or generate the rollback-only SQL Editor bundle from the project root.
@@ -152,6 +156,8 @@ node scripts/sql-editor-tests.mjs --out build/aidledger-db-tests.sql
 - Follow the [Sprint 5 manual acceptance checklist](docs/sprint5-manual-acceptance.md)
   for registration, recovery, roles, R5 fixtures and physical mobile/demo work.
   Focused browser/unit checks, local SQL concurrency and hosted synthetic API results are recorded in [Sprint 5 final verification](docs/sprint5-final-verification.md). Physical mobile, final hosted frontend revision and the demo recording remain outstanding.
+  The [final website audit](docs/final-website-audit.md) records page-by-page
+  interactions, UI repairs, changed controls and remaining verification limits.
 
 ## Project records
 

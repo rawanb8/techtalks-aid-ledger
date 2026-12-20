@@ -1,8 +1,14 @@
+"use client";
+
 import { EmptyState } from "../../../components/ui/EmptyState";
+import { ActionLink } from "../../../components/ui/ActionLink";
+import { ROUTES } from "../../../config/routes";
+import { useRole } from "../../../providers/RoleProvider";
 import { ACTIVITY_PANELS } from "../content";
 
-/** "Recent registrations" and "Recent activity" panels (prototype layout), empty until records exist. */
+/** Route to stored records without claiming an unimplemented activity feed is empty. */
 export function ActivityPanels() {
+  const role = useRole();
   return (
     <div className="grid gap-6 lg:grid-cols-5">
       {ACTIVITY_PANELS.map((panel, index) => (
@@ -17,7 +23,29 @@ export function ActivityPanels() {
           >
             {panel.title}
           </h2>
-          <EmptyState icon={panel.icon} title={panel.emptyTitle} description={panel.empty} />
+          <EmptyState
+            icon={panel.icon}
+            title={panel.descriptionTitle}
+            description={panel.description}
+            actions={
+              <ActionLink
+                variant="secondary"
+                href={
+                  index === 0
+                    ? ROUTES.beneficiaries
+                    : role === "coordinator"
+                      ? ROUTES.distributions
+                      : ROUTES.verify
+                }
+              >
+                {index === 0
+                  ? "Browse households"
+                  : role === "coordinator"
+                    ? "View distribution rounds"
+                    : "Verify a pickup"}
+              </ActionLink>
+            }
+          />
         </section>
       ))}
     </div>

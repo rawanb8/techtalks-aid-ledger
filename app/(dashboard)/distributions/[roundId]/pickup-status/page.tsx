@@ -3,7 +3,7 @@ import { requireRouteAccess } from "@/src/lib/auth/server";
 import { HistoricalPickupStatus } from "@/src/features/pickups/HistoricalPickupStatus";
 
 export const instant = false;
-export const metadata = { title: "Historical pickup status | AidLedger" };
+export const metadata = { title: "Historical pickup status" };
 
 export default async function HistoricalPickupStatusPage({
   params,

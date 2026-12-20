@@ -7,7 +7,7 @@ import { requireRouteAccess } from "@/src/lib/auth/server";
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "Register Beneficiary | AidLedger",
+  title: "Register household",
 };
 
 function RegistrationBackdrop() {

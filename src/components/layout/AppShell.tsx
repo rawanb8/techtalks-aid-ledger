@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { cn } from "../../lib/cn";
 import { RoleProvider } from "../../providers/RoleProvider";
@@ -22,23 +22,33 @@ interface AppShellProps {
   navCounts?: Partial<Record<string, number>>;
 }
 
+const desktopQuery = "(min-width: 1024px)";
+function subscribeToViewport(onChange: () => void) {
+  const media = window.matchMedia(desktopQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+const isDesktopViewport = () => window.matchMedia(desktopQuery).matches;
+const serverViewport = () => false;
+
 /** Frame for signed-in pages, as in the team prototype: left sidebar, top bar, content. */
 export function AppShell({ children, role, user, sessionActions, navCounts }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const isDesktop = useSyncExternalStore(subscribeToViewport, isDesktopViewport, serverViewport);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
 
   function toggleSidebar() {
     // Below the lg breakpoint the toggle opens a drawer; above it, it collapses the sidebar.
-    if (window.matchMedia("(min-width: 1024px)").matches) setCollapsed((value) => !value);
+    if (isDesktop) setCollapsed((value) => !value);
     else setDrawerOpen(true);
   }
 
   // Drawer keyboard support: focus moves in on open, Escape closes, focus returns on close.
   useEffect(() => {
-    if (drawerOpen) {
+    if (drawerOpen && !isDesktop) {
       wasOpen.current = true;
       closeRef.current?.focus();
       const onKey = (event: KeyboardEvent) => {
@@ -66,7 +76,7 @@ export function AppShell({ children, role, user, sessionActions, navCounts }: Ap
       wasOpen.current = false;
       toggleRef.current?.focus();
     }
-  }, [drawerOpen]);
+  }, [drawerOpen, isDesktop]);
 
   return (
     <RoleProvider role={role}>
@@ -87,7 +97,7 @@ export function AppShell({ children, role, user, sessionActions, navCounts }: Ap
           <Sidebar role={role} collapsed={collapsed} counts={navCounts} />
         </aside>
 
-        {drawerOpen && (
+        {drawerOpen && !isDesktop && (
           <div
             className="fixed inset-0 z-40 lg:hidden"
             role="dialog"
@@ -125,7 +135,7 @@ export function AppShell({ children, role, user, sessionActions, navCounts }: Ap
             user={user}
             sessionActions={sessionActions}
             onToggleSidebar={toggleSidebar}
-            sidebarExpanded={drawerOpen || !collapsed}
+            sidebarExpanded={isDesktop ? !collapsed : drawerOpen}
             toggleRef={toggleRef}
           />
           <main

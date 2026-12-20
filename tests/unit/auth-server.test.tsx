@@ -65,6 +65,14 @@ function setProfile(role: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
   mocks.createClient.mockReturnValue({ auth: { getUser: mocks.getUser }, from: mocks.from });
   mocks.getUser.mockResolvedValue({
     data: {
@@ -82,7 +90,10 @@ beforeEach(() => {
   mocks.eq.mockReturnValue({ single: mocks.single });
   setProfile("volunteer");
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("trusted staff sessions", () => {
   it("waits for a real request before creating the Supabase client", async () => {

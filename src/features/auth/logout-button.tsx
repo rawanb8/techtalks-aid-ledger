@@ -1,13 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { LoadingSpinner } from "../../components/ui/LoadingState";
 import { ROUTES } from "../../config/routes";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 
 export function LogoutButton() {
-  const router = useRouter();
   const submissionPending = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [signOutError, setSignOutError] = useState("");
@@ -32,13 +30,15 @@ export function LogoutButton() {
 
     try {
       for (const key of Object.keys(sessionStorage)) {
-        if (key.startsWith("aidledger:distribution-create:pending:")) sessionStorage.removeItem(key);
+        if (key.startsWith("aidledger:distribution-create:pending:"))
+          sessionStorage.removeItem(key);
       }
     } catch {
       // Sign-out still succeeds when the browser blocks storage access.
     }
-    router.replace(ROUTES.login);
-    router.refresh();
+    // Discard preserved route/layout state before another staff member signs in.
+    // A client navigation can restore the old menu's pending logout state.
+    window.location.replace(ROUTES.login);
   }
 
   return (
