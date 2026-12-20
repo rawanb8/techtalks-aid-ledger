@@ -295,4 +295,3 @@ This is a targeted static audit. Every styling file, historical artifact, depend
 
 No tests, builds, lint, typechecks, formatting checks, dependency installations, application execution, service startup, GitHub Actions triggers or live database/deployment access were performed. No existing source, configuration, migration, documentation or remote workspace was modified. Report is the sole deliverable.
 
-postgresql://postgres.ibuzlhdituhwkrclrwfj:[YOUR-DATABASE-PASSWORD]@aws-1-ap-south-1.pooler.supabase.com:5432/postgres

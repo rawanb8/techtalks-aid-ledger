@@ -1,5 +1,7 @@
 # AID-152: integrated R3 acceptance and demonstration
 
+**Current AID-117 status (20 December 2026):** The frontend integration gaps in the historical 13 December review below are resolved in merged code. Hosted acceptance and deployment parity remain pending. See the [current AID-117 review and manual walkthrough](#aid-117-current-acceptance-review-20-december-2026) at the end of this document.
+
 13 December 2026. [AID-152](https://rawanb248-1795022062951.atlassian.net/browse/AID-152)
 requires actual synthetic records/pending totals and acceptance/demo evidence
 before Done. **The evidence package is reviewable; full R3 acceptance remains
@@ -383,3 +385,179 @@ worktree has no tracked application edits. The detached P checkout remains
 available for review, with no tracked-source changes and ignored local test
 outputs/dependencies. No commit, push, merge, Jira/Notion update or deployment
 was performed.
+
+## AID-117 current acceptance review (20 December 2026)
+
+**Disposition: implementation ready for an authorized synthetic hosted acceptance run. AID-117 remains open pending actual persisted evidence.** No blocking application defect was demonstrated. This is a review of clean local `main` at `2b5b32304d031454ccd363d9b6a24f2e86481a5e`, matching the locally recorded `origin/main`. PR #41 has since merged (`a38b328`), and the three Sprint 5 distribution PRs are also merged. The earlier open-PR, unavailable report, and missing lifecycle/item UI findings in this document describe the historical 13 December trees. They no longer describe this checkout.
+
+### Current requirements and dependencies
+
+Read the [PRD v1.1](https://app.notion.com/p/503428346cb6826b9b74812b65c703e3) R3 refinement and R5 pending rules and [TDD v1.2](https://app.notion.com/p/0f4428346cb682a59652818b865452d4) API-05/07/08/09, membership schema, reporting, authorization and R3 test scenario. Both record AID-218 agreement for synthetic-only release and retain unrelated review items. The approved workflow creates an empty planned round, reads the committed ID, and assigns eligible households separately. The tenth can be added while active. The duplicate assignment requirement is satisfied by refusing duplicate membership creation: API-08 deliberately returns a successful no-op for an existing membership, and deduplicates repeated input IDs. An HTTP conflict for a repeated existing membership is not required by the current API contract. Inactive/confirmed-duplicate new households and unauthorized writes must fail. Pending duplicate review alone does not exclude an active household. Completed is persisted pickups, while pending is active assigned households without a pickup.
+
+| Dependency | Jira status at review | Merged implementation and reusable evidence | Hosted gap |
+| --- | --- | --- | --- |
+| [AID-216](https://rawanb248-1795022062951.atlassian.net/browse/AID-216) | To Do | [PR #46](https://github.com/rawanb8/techtalks-aid-ledger/pull/46), merge `f1a8cd1d37bd75692b6f376eac9096ef8cd04d18`. PR reports 159 relevant tests passed, including confirmed transitions, recovery and history UI; build/typecheck/lint passed. | Actual status transition and preserved stored history on target. |
+| [AID-217](https://rawanb248-1795022062951.atlassian.net/browse/AID-217) | To Do | [PR #47](https://github.com/rawanb8/techtalks-aid-ledger/pull/47), merge `5d4a165a0a019464a91ec94352ab073d5b229da2`. PR reports 56 focused item tests and 173 relevant existing/extended tests passed; build/typecheck/lint passed. | Planned item write/read and active read-only behavior on target. |
+| [AID-219](https://rawanb248-1795022062951.atlassian.net/browse/AID-219) | To Do | [PR #50](https://github.com/rawanb8/techtalks-aid-ledger/pull/50), merge `612682e5ff0a68e10794699c8990b6161b8ecbfb`. PR reports 32 focused creation tests and five affected responsive browser cases passed, including revised navigation; 18 other distribution browser cases passed; typecheck/lint passed. | Create, authoritative receipt/readback and navigation to real assignment on target. |
+| [AID-196](https://rawanb248-1795022062951.atlassian.net/browse/AID-196) | To Do | Existing R3/R4/R5 fixture coverage is reusable. No live R1–R5 test output attached in Jira. | Full live acceptance, six pickups, 10/6/4, repeated/invalid pickup denial. Reuse the R3 journey below as its R3 portion if the same target/revision is used. |
+| [AID-227](https://rawanb248-1795022062951.atlassian.net/browse/AID-227) | In Progress | Jira comment on 20 December reports registration recovery migration and registration function deployment only. | Exact hosted release revision, migration inventory, required functions, RLS/grants, OAuth/CORS, synthetic environment classification and persisted readback remain pending. Distribution deployment parity is unconfirmed. |
+
+[AID-117](https://rawanb248-1795022062951.atlassian.net/browse/AID-117) is To Do. Its 19 December reconciliation comment explicitly carries it as an acceptance story with merged implementation and passing fixture coverage. The Jira statuses above are current tracker observations; they neither undo the merged implementation nor establish deployment. PR validation counts are author-reported historical results, not runs performed in this review.
+
+### Acceptance evidence and remaining checks
+
+Reviewed the actual creation/assignment Edge handlers, `20261205000100_create_distribution.sql`, `20261206000100_assign_round_households.sql`, `20261206000200_assignment_eligibility_lock.sql`, `20261206000300_collectible_pending_totals.sql`, `20261213000300_distribution_lifecycle_items.sql`, pickup verification migration `20261213000200_qr_pickup_verification.sql`, and frontend creation, live assignment, stored detail, lifecycle and item components. The latest pending migration supersedes the older subtraction-based picker stats. Both protected mutation handlers derive staff identity from Auth; the assignment RPC locks round and eligible households and inserts only missing memberships. The lifecycle RPC updates only the round status. Pickup verification uses assignment-level uniqueness and a compatible round lock. No assignment-removal operation exists in this release.
+
+| Required journey | Reusable executed evidence | Remaining hosted evidence |
+| --- | --- | --- |
+| Create planned round | Earlier protected creation browser capture and unit/handler checks, plus #50 focused verification. | One stored round with the same UUID and planned status, authoritative 0/0/0. |
+| Assign nine | Earlier assignment browser/handler coverage, SQL 013 contains integrated planned-nine assertion. | Nine distinct persisted memberships on the newly created round, 9/0/9. |
+| Activate | PR #41 activation fixture tests and #46 lifecycle tests. | Real active status and identical membership/item/pickup fingerprints after transition. |
+| Assign tenth while active | Earlier browser capture [active tenth](evidence/AID-152/active-tenth-fixture.png), with pre-seeded active round and nine memberships; SQL 013 contains tenth assertion. | Same stored round UUID, one additional membership, unchanged original nine records. |
+| Persisted membership and authoritative totals | AID-179 rules, previous ineligible-history fixture coverage and AID-190 reporting evidence. | SQL readback and coordinator UI agree after reload and list/detail/report navigation. |
+| Duplicate, ineligible and unauthorized denial | Previous handler and UI fixture tests; SQL 013 has retry/no-op, invalid eligibility and role assertions. | Authenticated API-08 duplicate no-op, ineligible conflict, mixed-batch atomic rejection and volunteer denial, with unchanged membership. |
+| Existing pickup history preserved | SQL 013 includes six direct synthetic pickup fixtures, history equality and terminal restrictions; historical owner confirmation and #46/#47 UI coverage. | Nonempty pickup fingerprint before and after tenth assignment and negative requests, plus preserved completed count. An empty fingerprint alone cannot establish this case. |
+
+Earlier M evidence in this document includes 35/35 distribution browser checks, six Deno handler checks and 861 unit tests on that historical revision. The exact full live journey was absent in those fixtures. Historical local database or owner-confirmed SQL evidence in the earlier sections remains scoped to its recorded environment/revision. No suite, targeted test or hosted HTTP request was executed in this review. The Windows shell has no configured database URL, no authorized synthetic coordinator/volunteer session available to this process, and `.env.local` contains only the public Supabase URL and anonymous key settings. Public settings do not grant mutation authority. The approved hosted deployment revision and target classification were not established. No hosted data was read or changed.
+
+### Exact remaining manual walkthrough
+
+Use a single owner-approved synthetic-only staging project and its matching deployed frontend. Confirm the release revision with the AID-227 owner first. Record date, frontend revision, target label, migration inventory/required distribution function deployment evidence and coordinator/volunteer role labels. Use existing approved synthetic staff accounts; keep credentials, QR codes, authorization headers and personal data out of screenshots and reports. All steps below are awaiting execution.
+
+1. **Database teammate: seed only these run-specific household fixtures.** Open the approved Supabase project, SQL Editor, New query. Choose the actual UUID of the existing synthetic coordinator from the staff setup (substitute it for `REPLACE_WITH_SYNTHETIC_COORDINATOR_UUID`). Use this batch as written for the first run. If the label already exists, choose a fresh run label consistently in setup, frontend name, readback and cleanup. A conflict stops the batch without modifying old fixtures. This directly seeds synthetic households for R3, with no registration or QR issuance acceptance claim.
+
+   ```sql
+   DO $$
+   DECLARE actor uuid := 'REPLACE_WITH_SYNTHETIC_COORDINATOR_UUID';
+   BEGIN
+     IF NOT EXISTS (SELECT 1 FROM public.users WHERE id=actor AND role='coordinator') THEN
+       RAISE EXCEPTION 'Synthetic coordinator required';
+     END IF;
+     IF EXISTS (SELECT 1 FROM public.beneficiaries WHERE area='AID117 R3 2026-12-20 run 01')
+       OR EXISTS (SELECT 1 FROM public.distribution_rounds WHERE name='AID117 R3 2026-12-20 run 01') THEN
+       RAISE EXCEPTION 'Choose a fresh run label';
+     END IF;
+     INSERT INTO public.beneficiaries(family_name,area,status,registered_by)
+     SELECT 'AID117 Synthetic Household ' || lpad(n::text,2,'0'),
+       'AID117 R3 2026-12-20 run 01',
+       CASE n WHEN 12 THEN 'inactive' WHEN 13 THEN 'duplicate' ELSE 'active' END,
+       actor FROM generate_series(1,13) n;
+   END $$;
+   SELECT id,family_name,status FROM public.beneficiaries
+   WHERE area='AID117 R3 2026-12-20 run 01' ORDER BY family_name;
+   ```
+
+   Expect 13 synthetic IDs: 01–10 active for the journey, 11 active and reserved for the mixed-batch and authorization checks, 12 inactive and 13 confirmed duplicate. Retain the returned IDs privately for exact requests and cleanup. No household has a membership in the new round yet. No phone or QR value is returned.
+
+2. **Coordinator: create planned round.** Sign in to the approved staging app, open **Distributions → Create distribution round** (`/distributions/new`). Enter round name `AID117 R3 2026-12-20 run 01` and distribution date `2026-12-20` (or an agreed current demo date). Click **Review distribution → Create empty round** once. Wait for **Distribution round created** and current round details, then record the round reference UUID, Planned status and 0 assigned/0 completed/0 pending. Click **View stored round** to check the list/detail persisted state. Use **Continue to assignment** on the receipt or **Assign beneficiaries** in detail. If creation outcome is unknown, use same-attempt recovery and read the original round before proceeding.
+
+3. **Coordinator: add a planned item for the dependency handoff.** Open the same round details, **Aid items → Add aid item**. Enter `Rice`, quantity per household `1`, click **Save aid item**. Edit Rice to `2` and save. Reload; expect one stored Rice item, quantity 2, 0/0/0. This checks the incorporated #47 path during the acceptance run. Keep the item for activation comparison.
+
+4. **Coordinator: assign nine.** Open **Assign beneficiaries**, enter `AID117 R3 2026-12-20 run 01` in **Search households**. Select only household 01 through 09 individually, checking exactly nine selected. Click **Review assignments → Confirm assignments**. Expect nine added, zero already assigned, zero rejected and 9/0/9. Use **Back to round**. The database teammate runs the readback described below now and after each checkpoint. Record nine distinct membership IDs/fingerprint and item/pickup fingerprint.
+
+5. **Coordinator: activate.** On the stored detail, click **Activate round → Confirm activation**. Expect Active and the same nine memberships, Rice item and 9/0/9. Readback must show the same membership/item/pickup fingerprints as step 4. Aid items are now read-only. If outcome is uncertain, click **Reload round status** and reconcile before trying again.
+
+6. **Establish nonempty history before adding the tenth.** To test preservation meaningfully, use one existing pickup in this same active round. Preferred: use an authorized synthetic volunteer or coordinator, open **QR verification** (`/verify`), select this active round, click **Start scanner**, scan synthetic household 01 locally, and click **Confirm pickup** after checking eligibility. Keep the QR and tokens private. If a scan is unavailable, the database teammate may insert a single direct synthetic history fixture (below). This fallback establishes a stored historical row for R3 preservation and is explicitly not a verified R4 pickup request. Use exactly one of these approaches.
+
+   ```sql
+   DO $$
+   DECLARE target uuid := 'REPLACE_WITH_STORED_ROUND_UUID';
+           verifier uuid := 'REPLACE_WITH_SYNTHETIC_VOLUNTEER_UUID';
+           membership uuid;
+   BEGIN
+     IF NOT EXISTS (SELECT 1 FROM public.users WHERE id=verifier AND role='volunteer') THEN
+       RAISE EXCEPTION 'Synthetic volunteer required';
+     END IF;
+     SELECT rb.id INTO STRICT membership FROM public.round_beneficiaries rb
+       JOIN public.distribution_rounds r ON r.id=rb.round_id
+       JOIN public.beneficiaries b ON b.id=rb.beneficiary_id
+       WHERE r.id=target AND r.name='AID117 R3 2026-12-20 run 01' AND r.status='active'
+         AND b.area='AID117 R3 2026-12-20 run 01' AND b.family_name='AID117 Synthetic Household 01';
+     INSERT INTO public.pickups(round_beneficiary_id,verified_by) VALUES (membership,verifier);
+   END $$;
+   ```
+
+   Expected 9 assigned, 1 completed, 8 pending. Record the nonempty pickup fingerprint from the readback. This intentional extra checkpoint establishes that the tenth assignment preserves already-recorded pickup history. Without the pickup, 10/0/10 would be the expected tenth checkpoint; with this pickup, it must be 10/1/9.
+
+7. **Coordinator: assign tenth while active.** Open **Assign beneficiaries**, search the same run label, select only household 10, click **Review assignments → Confirm assignments**, then **Back to round**. Expect one added, zero already assigned, zero rejected, Active, 10/1/9. Reload and navigate Distributions → the same round, then Reports for the same round where available. The database teammate checks ten unique memberships and unchanged pickup fingerprint from step 6, unchanged item fingerprint and unchanged original nine membership rows. The report and detail counts must agree with the database. Save redacted UI/response evidence.
+
+8. **Coordinator: negative API-08 cases.** The picker disables existing/ineligible rows; show that UI behavior and verify actual backend denial/no-op independently. In Firefox DevTools Network, locate the successful `POST .../functions/v1/manage-round-assignment` request from step 7. Right-click **Edit and Resend**. Keep the current coordinator session's existing authorization, apikey, and JSON content-type headers locally; never export or show them. Change only the JSON body using the stored round UUID and synthetic IDs from step 1. Send each case separately. If the browser lacks Edit and Resend, use the team's authenticated HTTP client with the same endpoint and staff session. Avoid service-role requests for this acceptance.
+
+   ```json
+   {"action":"assign","round_id":"ROUND_UUID","beneficiary_ids":["HOUSEHOLD_10_UUID"]}
+   ```
+
+   Expected HTTP 200, `added_count=0`, `already_assigned_count=1`, `rejected_count=0`, no new assignment rows, stats 10/1/9. This is the approved duplicate no-op. Also repeat household 01 (the collected membership) and verify the same no-op and pickup fingerprint. For a duplicate ID in one request, send household 10 twice; expect one deduplicated already-assigned count.
+
+   ```json
+   {"action":"assign","round_id":"ROUND_UUID","beneficiary_ids":["HOUSEHOLD_12_UUID"]}
+   ```
+
+   Expected HTTP 409 `HOUSEHOLDS_NOT_ELIGIBLE`, reason `household_inactive`. Repeat with household 13, expecting reason `household_duplicate`. Send a mixed batch of active spare 11 plus inactive 12; expect the same 409 and no membership for 11. The teammate runs readback after each case, or after each individually recorded response before continuing. Counts and all fingerprints must remain unchanged from step 7.
+
+9. **Volunteer: unauthorized assignment.** Open a separate private browser profile, sign in as approved synthetic volunteer, and try `/distributions/ROUND_UUID/assign`. Expect restricted access or redirect. For actual API denial, use the volunteer's own authenticated network request (for example, loading active rounds in QR verification) in Firefox DevTools **Edit and Resend**, change method to POST and destination to the same `/functions/v1/manage-round-assignment` URL, set Content-Type to `application/json`, retaining the volunteer's own apikey and Authorization header. Send the following body. If the request editing option is unavailable, the teammate uses an authenticated HTTP client with the volunteer's session. Do not reuse the coordinator token or elevate the volunteer.
+
+   ```json
+   {"action":"assign","round_id":"ROUND_UUID","beneficiary_ids":["HOUSEHOLD_11_UUID"]}
+   ```
+
+   Expected HTTP 403 `FORBIDDEN`. Record only status/error code and role label. The teammate confirms unchanged 10/1/9, membership, item and pickup fingerprints, and zero memberships for 11–13. A role page redirect alone is insufficient for backend denial evidence.
+
+10. **Database teammate: final readback.** Open SQL Editor and run the existing [AID-152-readback.sql](reference/AID-152-readback.sql) as one batch at each checkpoint, replacing both occurrences of `AID152 Synthetic R3 2026-12-13` with `AID117 R3 2026-12-20 run 01`. No persistent SQL Editor transaction across runs is needed. `demo_round_matches=1`, `membership_unique=true`, `count_invariant=true` throughout. Supplement the script with the following query (substitute the round UUID) after steps 4, 5, 6, 7, 8 and 9 to compare the original nine membership records individually. Only fixture IDs, status and aggregate fingerprints are returned.
+
+    ```sql
+    SELECT b.family_name, rb.id AS membership_id,
+      md5(to_jsonb(rb)::text) AS membership_fingerprint,
+      EXISTS (SELECT 1 FROM public.pickups p WHERE p.round_beneficiary_id=rb.id) AS collected
+    FROM public.round_beneficiaries rb JOIN public.beneficiaries b ON b.id=rb.beneficiary_id
+    WHERE rb.round_id='ROUND_UUID' AND b.area='AID117 R3 2026-12-20 run 01'
+    ORDER BY b.family_name;
+    ```
+
+    | Checkpoint | Status | Assigned/completed/pending | Expected retained evidence |
+    | --- | --- | --- | --- |
+    | Created | planned | 0/0/0 | One exact round UUID |
+    | Nine assigned | planned | 9/0/9 | 01–09 distinct membership IDs, Rice quantity 2 |
+    | Activated | active | 9/0/9 | All fingerprints unchanged |
+    | Existing pickup established | active | 9/1/8 | Nonempty pickup fingerprint, same nine memberships |
+    | Tenth assigned | active | 10/1/9 | Same nine memberships, new 10, same nonempty pickup fingerprint |
+    | Negative cases and reload | active | 10/1/9 | Same ten membership IDs and all three fingerprints unchanged; no 11–13 |
+
+    Record the date and target label/revision, same round UUID, checkpoint counts, safe API statuses/error codes, redacted screenshots and SQL output. Never attach network headers, raw QR or actual credentials. If the same live run is continued into AID-196, reuse this evidence, count the one real pickup if verified through the protected endpoint, and coordinate the separate six-pickup requirement before cleanup. A direct SQL pickup fixture does not count as an endpoint-verified pickup for AID-196.
+
+11. **Database teammate: cleanup only this run.** Once evidence is captured and any agreed shared AID-196 run is finished, use this single SQL Editor batch. Substitute the original coordinator UUID and stored round UUID. It checks the exact run label, actor and count of uniquely seeded households and refuses cleanup if another round uses them or the target includes any unrelated household. The receipt cleanup is restricted to this round's creation receipt. Existing staff and other rounds are retained. Do not use the broad shared seed cleanup script.
+
+    ```sql
+    DO $$
+    DECLARE target uuid := 'REPLACE_WITH_STORED_ROUND_UUID';
+            fixture_actor uuid := 'REPLACE_WITH_SYNTHETIC_COORDINATOR_UUID';
+            fixture_ids uuid[];
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM public.distribution_rounds WHERE id=target
+          AND created_by=fixture_actor AND name='AID117 R3 2026-12-20 run 01') THEN
+        RAISE EXCEPTION 'Target round does not match this run';
+      END IF;
+      SELECT array_agg(id) INTO fixture_ids FROM public.beneficiaries WHERE registered_by=fixture_actor
+        AND area='AID117 R3 2026-12-20 run 01'
+        AND family_name IN (SELECT 'AID117 Synthetic Household ' || lpad(n::text,2,'0') FROM generate_series(1,13) n);
+      IF coalesce(cardinality(fixture_ids),0)<>13 THEN RAISE EXCEPTION 'Fixture count mismatch'; END IF;
+      IF EXISTS (SELECT 1 FROM public.round_beneficiaries WHERE round_id=target AND NOT (beneficiary_id=ANY(fixture_ids)))
+        OR EXISTS (SELECT 1 FROM public.round_beneficiaries WHERE beneficiary_id=ANY(fixture_ids) AND round_id<>target) THEN
+        RAISE EXCEPTION 'Unexpected external membership; inspect before cleanup';
+      END IF;
+      DELETE FROM public.pickups WHERE round_beneficiary_id IN (SELECT id FROM public.round_beneficiaries WHERE round_id=target);
+      DELETE FROM public.round_beneficiaries WHERE round_id=target;
+      DELETE FROM public.round_items WHERE round_id=target;
+      DELETE FROM private.request_keys WHERE private.request_keys.actor=fixture_actor
+        AND response->'round'->>'id'=target::text;
+      DELETE FROM public.distribution_rounds WHERE id=target;
+      DELETE FROM public.beneficiaries WHERE id=ANY(fixture_ids);
+      RAISE NOTICE 'AID117 run fixtures removed';
+    END $$;
+    ```
+
+    If setup succeeded but round creation failed, have the teammate remove only the 13 returned fixture UUIDs after verifying they have no assignments or other references. If cleanup fails due to an unexpected reference, the whole block rolls back; inspect fixture-specific dependencies before attempting any additional delete. Record cleanup completion.
+
+### Closure decision and next action
+
+AID-117 cannot close on current evidence. No specific blocking defect was found in the merged implementation. The unresolved gate is authorized, same-target execution with actual readback for all seven journey cases, including nonempty pickup history, plus confirmation that the target is running the reviewed release. AID-216/217/219 have merged implementations and reusable focused results; they still need their own acceptance/review reconciliation. AID-196 remains the broader R1–R5 live acceptance and AID-227 remains deployment parity. Ask the AID-227 owner to confirm the synthetic staging target and deployed revision and supply a teammate with database readback/fixture access. Run steps 1–11, attach actual sanitized results and reassess closure. No application code changes, test reruns, deployment, commit, push or Jira mutation were performed for this review.
