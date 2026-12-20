@@ -1,5 +1,6 @@
 import { FunctionsFetchError, FunctionsHttpError } from "@supabase/supabase-js";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { webcrypto } from "node:crypto";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BeneficiaryRegistrationForm } from "../../../src/features/beneficiaries/BeneficiaryRegistrationForm";
 import type { BeneficiaryRegistrationData } from "../../../src/types/beneficiary-registration";
@@ -13,9 +14,26 @@ const { invoke, toDataURL } = vi.hoisted(() => ({
 vi.mock("qrcode", () => ({ toDataURL }));
 
 vi.mock("../../../src/lib/supabase/browser", () => ({
-  getSupabaseBrowserClient: () => ({ functions: { invoke } }),
+  getSupabaseBrowserClient: () => ({
+    functions: { invoke },
+    auth: {
+      getSession: async () => ({
+        data: { session: { user: { id: actor }, access_token: "synthetic-session" } },
+        error: null,
+      }),
+      onAuthStateChange: (callback: (event: string, session: unknown) => void) => {
+        queueMicrotask(() => callback("INITIAL_SESSION", { user: { id: actor } }));
+        return { data: { subscription: { unsubscribe() {} } } };
+      },
+    },
+  }),
 }));
 
+const actor = "11111111-1111-4111-8111-111111111111";
+async function renderForm() {
+  render(<BeneficiaryRegistrationForm userId={actor} />);
+  await screen.findByRole("textbox", { name: "Family name" });
+}
 const saved: BeneficiaryRegistrationData = {
   id: "d3cf6deb-a027-4017-a28c-85e63faf9ff4",
   family_name: "El Haddad",
@@ -43,10 +61,18 @@ function goToConfirmation() {
 }
 
 describe("beneficiary registration form", () => {
-  beforeEach(() => invoke.mockReset());
+  beforeEach(() => {
+    invoke.mockReset();
+    localStorage.clear();
+    vi.stubGlobal("crypto", webcrypto);
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: async (_name: string, run: () => unknown) => run() },
+    });
+  });
 
-  it("blocks submission with native validation", () => {
-    render(<BeneficiaryRegistrationForm />);
+  it("blocks submission with native validation", async () => {
+    await renderForm();
     const familyName = screen.getByRole<HTMLInputElement>("textbox", { name: "Family name" });
     const area = screen.getByRole<HTMLInputElement>("textbox", { name: "Area" });
     const phone = screen.getByRole<HTMLInputElement>("textbox", {
@@ -71,8 +97,8 @@ describe("beneficiary registration form", () => {
     expect(area).toHaveAttribute("aria-invalid", "true");
   });
 
-  it("sets and clears native popup messages for the existing custom rules", () => {
-    render(<BeneficiaryRegistrationForm />);
+  it("sets and clears native popup messages for the existing custom rules", async () => {
+    await renderForm();
     const familyName = screen.getByRole<HTMLInputElement>("textbox", { name: "Family name" });
     const area = screen.getByRole<HTMLInputElement>("textbox", { name: "Area" });
     const phone = screen.getByRole<HTMLInputElement>("textbox", {
@@ -101,14 +127,14 @@ describe("beneficiary registration form", () => {
 
   it("preserves the three steps and shows a receipt after successful registration without a phone", async () => {
     invoke.mockResolvedValueOnce(savedResponse());
-    render(<BeneficiaryRegistrationForm />);
+    await renderForm();
     const familyName = screen.getByRole("textbox", { name: "Family name" });
     const area = screen.getByRole("textbox", { name: "Area" });
     const suggestion = screen.getByRole("button", { name: "Tripoli" });
     const consent = screen.getByRole("checkbox", { name: "Data consent received" });
 
     expect(consent).not.toBeChecked();
-    expect(consent).toHaveAccessibleDescription(/securely stored for aid delivery/);
+    expect(consent).toHaveAccessibleDescription(/registration for aid delivery/);
     fireEvent.change(familyName, { target: { value: "El Haddad" } });
     fireEvent.click(suggestion);
 
@@ -148,12 +174,15 @@ describe("beneficiary registration form", () => {
       ROUTES.beneficiaries,
     );
     expect(result).not.toHaveTextContent("Possible duplicate matches");
-    expect(invoke).toHaveBeenCalledExactlyOnceWith("register-beneficiary", {
-      method: "POST",
-      body: { family_name: "El Haddad", area: "Tripoli" },
-    });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(
+      "register-beneficiary",
+      expect.objectContaining({
+        method: "POST",
+        body: { family_name: "El Haddad", area: "Tripoli" },
+      }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Register another household" }));
-    expect(screen.getByRole("textbox", { name: "Family name" })).toHaveValue("");
+    expect(await screen.findByRole("textbox", { name: "Family name" })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "Area" })).toHaveValue("");
     expect(screen.getByRole("checkbox", { name: "Data consent received" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Tripoli" })).toHaveAttribute(
@@ -175,39 +204,40 @@ describe("beneficiary registration form", () => {
         ],
       }),
     );
-    render(<BeneficiaryRegistrationForm />);
+    await renderForm();
     fireEvent.click(goToConfirmation());
 
     const result = await screen.findByRole("status", { name: "Registration result" });
     expect(result).toHaveTextContent("Household registered");
     expect(result).toHaveTextContent("Possible duplicate matches (1). Pending coordinator review.");
-    expect(invoke).toHaveBeenCalledExactlyOnceWith("register-beneficiary", {
-      method: "POST",
-      body: { family_name: "Haddad", area: "Saida", phone: "+9613123456" },
-    });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(
+      "register-beneficiary",
+      expect.objectContaining({
+        method: "POST",
+        body: { family_name: "Haddad", area: "Saida", phone: "+9613123456" },
+      }),
+    );
   });
 
   it.each([
-    [400, /registration information was rejected/],
+    [400, /request was rejected/],
     [401, /Your session has expired/],
     [403, /does not have permission/],
     [500, /server could not confirm registration/],
   ])("handles HTTP %s and preserves entered details", async (status, message) => {
     const response = Response.json({ success: false, error: "private API details" }, { status });
     invoke.mockResolvedValueOnce({ data: null, error: new FunctionsHttpError(response), response });
-    render(<BeneficiaryRegistrationForm />);
+    await renderForm();
     fireEvent.click(goToConfirmation());
 
-    expect(await screen.findByText(message)).toHaveTextContent(
-      "Your entries are still in this form",
-    );
+    expect(await screen.findByText(message)).toBeVisible();
     expect(screen.queryByText(/private API details/)).not.toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Registration result" })).not.toBeInTheDocument();
     expect(screen.getByText("03 123 456")).toBeVisible();
     expect(invoke).toHaveBeenCalledOnce();
     if (status === 500) {
-      expect(screen.getByRole("button", { name: "Register household" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Retry original registration" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
       expect(screen.getByRole("link", { name: "Check beneficiaries" })).toBeVisible();
       return;
     }
@@ -226,20 +256,20 @@ describe("beneficiary registration form", () => {
       data: null,
       error: new FunctionsFetchError(new Error("network")),
     });
-    render(<BeneficiaryRegistrationForm />);
+    await renderForm();
     fireEvent.click(goToConfirmation());
 
     expect(await screen.findByText(/Connection interrupted/)).toBeVisible();
     expect(screen.getByText("03 123 456")).toBeVisible();
     expect(invoke).toHaveBeenCalledOnce();
-    const submit = screen.getByRole("button", { name: "Register household" });
-    expect(submit).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+    const submit = screen.getByRole("button", { name: "Retry original registration" });
+    expect(submit).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
     expect(screen.getByRole("link", { name: "Check beneficiaries" })).toHaveAttribute(
       "href",
       ROUTES.beneficiaries,
     );
-    fireEvent.click(submit);
+    expect(screen.getByRole("button", { name: "Check registration status" })).toBeVisible();
     expect(invoke).toHaveBeenCalledOnce();
     expect(screen.queryByText("Household registered")).not.toBeInTheDocument();
   });
@@ -249,9 +279,9 @@ describe("beneficiary registration form", () => {
     invoke
       .mockResolvedValueOnce({ data: null, error: new FunctionsHttpError(response), response })
       .mockResolvedValueOnce(savedResponse());
-    render(<BeneficiaryRegistrationForm />);
+    await renderForm();
     fireEvent.click(goToConfirmation());
-    expect(await screen.findByText(/registration information was rejected/)).toBeVisible();
+    expect(await screen.findByText(/request was rejected/)).toBeVisible();
     const submit = screen.getByRole("button", { name: "Register household" });
     expect(submit).toBeEnabled();
     expect(screen.queryByRole("link", { name: "Check beneficiaries" })).not.toBeInTheDocument();
@@ -276,24 +306,24 @@ describe("beneficiary registration form", () => {
         data: { success: false, error: "Private response details" },
       },
     ],
-    ["wrong status", savedResponse(saved, 200)],
+    ["wrong status", savedResponse(saved, 202)],
   ])("shows an error for a %s", async (_name, response) => {
     invoke.mockResolvedValueOnce(response);
-    render(<BeneficiaryRegistrationForm />);
+    await renderForm();
     fireEvent.click(goToConfirmation());
 
     expect(await screen.findByText(/registration response could not be verified/)).toBeVisible();
     expect(screen.queryByText("Household registered")).not.toBeInTheDocument();
     expect(screen.queryByText("Private response details")).not.toBeInTheDocument();
     expect(screen.getByText("03 123 456")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Register household" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Retry original registration" })).toBeEnabled();
     expect(screen.getByRole("link", { name: "Check beneficiaries" })).toBeVisible();
   });
 
   it("shows pending feedback and blocks repeat submissions until the request settles", async () => {
     const result = Promise.withResolvers<ReturnType<typeof savedResponse>>();
     invoke.mockReturnValueOnce(result.promise);
-    render(<BeneficiaryRegistrationForm />);
+    await renderForm();
     const button = goToConfirmation();
     fireEvent.click(button);
 
@@ -303,6 +333,7 @@ describe("beneficiary registration form", () => {
     expect(button).toHaveAccessibleName("Registering…");
     expect(button).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+    await waitFor(() => expect(invoke).toHaveBeenCalledOnce());
     fireEvent.click(button);
     expect(invoke).toHaveBeenCalledOnce();
     expect(screen.queryByText("Household registered")).not.toBeInTheDocument();

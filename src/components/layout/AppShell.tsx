@@ -43,6 +43,21 @@ export function AppShell({ children, role, user, sessionActions, navCounts }: Ap
       closeRef.current?.focus();
       const onKey = (event: KeyboardEvent) => {
         if (event.key === "Escape") setDrawerOpen(false);
+        if (event.key === "Tab") {
+          const dialog = closeRef.current?.closest('[role="dialog"]');
+          const controls = dialog?.querySelectorAll<HTMLAnchorElement | HTMLButtonElement>(
+            "a[href], button:not([disabled])",
+          );
+          const first = controls?.[0];
+          const last = controls?.[controls.length - 1];
+          if (first && last && event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (first && last && !event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
       };
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);

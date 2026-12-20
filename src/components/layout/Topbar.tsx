@@ -77,26 +77,13 @@ export function Topbar({
         </ol>
       </nav>
 
-      {/* Search arrives with the household registry (Sprint 2). Shown now so the layout matches the prototype. */}
-      <div
-        className="hidden h-10 w-72 items-center gap-2 rounded-xl border border-line bg-surface-raised px-3 text-sm text-ink-subtle md:flex"
-        title="Search arrives in Sprint 2"
-        aria-hidden="true"
+      <Link
+        href={ROUTES.beneficiaries}
+        className="hidden h-10 w-72 items-center gap-2 rounded-xl border border-line bg-surface-raised px-3 text-sm text-ink-muted hover:border-primary/40 hover:text-ink md:flex"
       >
         <Icon name="search" size="sm" />
-        <span className="flex-1 truncate">Search households, rounds…</span>
-        <kbd className="rounded-md border border-line bg-surface px-1.5 font-sans text-[11px]">
-          ⌘K
-        </kbd>
-      </div>
-
-      <span
-        className="hidden h-9 w-9 items-center justify-center rounded-lg text-ink-subtle sm:flex"
-        title="Notifications arrive in a later sprint"
-        aria-hidden="true"
-      >
-        <Icon name="notifications" size="md" />
-      </span>
+        <span>Search households</span>
+      </Link>
 
       <UserMenu role={role} user={user} actions={sessionActions} />
     </header>

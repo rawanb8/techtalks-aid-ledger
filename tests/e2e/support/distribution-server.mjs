@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { createDistributionHandler } from "../../../supabase/functions/create-distribution/handler.ts";
 import { createAssignmentHandler } from "../../../supabase/functions/manage-round-assignment/handler.ts";
 import { createRoundReportHandler } from "../../../supabase/functions/round-report/handler.ts";
@@ -614,6 +615,10 @@ const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "
     ...process.env,
     NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54329",
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "local-test-public-key",
+    AIDLEDGER_UI_TEST_DIST_DIR: ".next/browser-tests",
+    NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fileURLToPath(
+      new URL("./google-fonts.cjs", import.meta.url),
+    ),
   },
 });
 function stop() {

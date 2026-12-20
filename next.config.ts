@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  distDir: process.env.AIDLEDGER_UI_TEST_DIST_DIR ?? ".next",
   experimental: {
     agentFeedback: true,
   },

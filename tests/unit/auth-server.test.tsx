@@ -34,7 +34,10 @@ vi.mock("@supabase/ssr", () => ({ createServerClient: mocks.createClient }));
 vi.mock("../../src/lib/supabase/browser", () => ({
   getSupabaseBrowserClient: () => ({
     auth: {
-      onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
+      onAuthStateChange: vi.fn((callback: (event: string, session: unknown) => void) => {
+        queueMicrotask(() => callback("INITIAL_SESSION", { user: { id: "staff-id" } }));
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      }),
     },
   }),
 }));
@@ -230,7 +233,7 @@ describe.each(["coordinator", "volunteer"] as const)("%s page access", (role) =>
     expect(screen.getAllByRole("button", { name: "Toggle navigation" })).toHaveLength(1);
     expect(screen.getAllByRole("navigation", { name: "Breadcrumb" })).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Register household" })).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Family name" })).toBeTruthy();
+    expect(await screen.findByRole("textbox", { name: "Family name" })).toBeTruthy();
     expect(screen.queryByText(/^Coordinator$/)).toBeNull();
     expect(
       within(screen.getByRole("button", { name: /layla haddad/i })).getByText(

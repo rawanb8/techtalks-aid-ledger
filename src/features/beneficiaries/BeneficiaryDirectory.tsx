@@ -93,9 +93,14 @@ export function BeneficiaryDirectory({ coordinatorId }: { coordinatorId?: string
         kicker="Household registry"
         description="Search authorized household records by family name or full beneficiary UUID."
         actions={
-          <ActionLink href={ROUTES.registerHousehold} arrow>
-            Register beneficiary
-          </ActionLink>
+          <div className="flex flex-wrap gap-2">
+            <ActionLink href={ROUTES.registerHousehold} variant="secondary">
+              Recover my registration receipt
+            </ActionLink>
+            <ActionLink href={ROUTES.registerHousehold} arrow>
+              Register beneficiary
+            </ActionLink>
+          </div>
         }
       />
       <div className="mb-5 flex flex-wrap items-end gap-3">
@@ -208,9 +213,6 @@ export function BeneficiaryDirectory({ coordinatorId }: { coordinatorId?: string
                     Existing QR cards are currently unavailable here. Keep the original registration
                     card. You can recover your latest saved registration receipt.
                   </p>
-                  <ActionLink href={ROUTES.registerHousehold} variant="ghost" size="sm">
-                    Recover my registration receipt
-                  </ActionLink>
                 </div>
               )}
               {coordinatorId && record.status !== "duplicate" && (
