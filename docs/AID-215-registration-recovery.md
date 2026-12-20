@@ -24,4 +24,11 @@ Yasmine's duplicate detection and permission work (AID-73, 20261128000100 throug
 
 ## Verification
 
-Focused SQL, independent-session concurrency and Edge handler coverage are supplied but not executed. Verify on an isolated synthetic database before release. Legacy keyless requests and UI reload recovery remain limitations until AID-220. No historical receipts can be reconstructed reliably by matching household fields.
+Verification status (2026-12-20), merged revision `4dbfb4257e5e1fdc813a048799ec3f172189766a`.
+
+- Existing PR #45 CI run [50616881599](https://github.com/rawanb8/techtalks-aid-ledger/actions/runs/50616881599) passed 887 unit tests, including registration handler coverage, at the PR merge-test revision `23c7b047476c24e23064e10fbe43051a682319b3` (PR head `af33aae046a0b0908238043e444cc2b8bb903e61`). The final PR head and merged main have identical source trees.
+- `supabase/tests/014_registration_recovery.test.sql`: **not executed**. Normalized replay, changed-payload conflicts, actor isolation, permissions and rollback remain unverified against a database.
+- `supabase/tests/registration_recovery_concurrency.ts`: **not executed**. Independent-session commit, conflict and rollback scenarios remain unverified. No ignored test was counted as a pass.
+- Environment: Windows local checkout with Deno 2.9.8 available. No disposable PostgreSQL/Supabase database, PostgreSQL client/server tools, Docker, WSL installation or configured isolated AID-215 database target was available. Ordered migrations could not be applied. No shared or hosted database was contacted.
+
+Before closing database verification, provision an isolated synthetic-only PostgreSQL/Supabase environment with pgTAP, apply all 18 ordered migrations, and execute both targeted files with the concurrency opt-in enabled. Hosted migration and Edge Function deployment remain AID-227. Legacy keyless requests and UI reload recovery remain limitations until AID-220. No historical receipts can be reconstructed reliably by matching household fields.
