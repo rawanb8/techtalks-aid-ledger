@@ -1,0 +1,27 @@
+# AID-215 registration recovery contract (AID-236 / AID-233)
+
+## Deployment and compatibility
+
+Apply the forward migration 20261220000100_registration_recovery.sql after all earlier migrations, then deploy register-beneficiary. The existing four-argument atomic RPC and unkeyed POST remain available for the current registration form. Unkeyed requests retain their previous behavior and cannot guarantee recovery. AID-220 introduces stable keys and reload persistence, after which a separate coordinated change can require keys. No frontend changes are necessary for this backend rollout.
+
+## AID-220 integration
+
+Use the authenticated staff session (volunteer or coordinator), Authorization: Bearer <access token>, and Idempotency-Key: <UUID>. Generate a random UUID once per logical registration before sending the first request. Persist the key with the submitting actor and unresolved attempt before sending. Retain it through timeouts, reload, session refresh and retries. Never send an actor ID as authority. The Edge Function derives the actor from getUser and verifies staff role before invoking a service-only RPC.
+
+POST register-beneficiary with Content-Type: application/json and the existing body: family_name, area, optional phone (normalized E.164). Omit absent phone. The Edge trims field boundaries, and the database collapses whitespace in family name and area using its existing regexp normalization and trims phone (empty or NULL maps to NULL in the RPC). Case and punctuation remain significant, including meaningful differences from duplicate-detection normalization. Equivalent normalized valid input and the same actor/key recover the original receipt; different valid input for that key conflicts. A different key follows normal duplicate detection, even for identical household data.
+
+POST returns 201 for a new registration and 200 for committed replay. Both return the existing envelope {"success":true,"data":{"id":"UUID","family_name":"...","status":"active","qr_token":"UUID","possible_duplicates":[{"beneficiary_id":"UUID","review_status":"pending"}]}}. The snapshot reflects registration time, including original warnings and QR token for both roles. AID-220 must accept both success statuses.
+
+GET register-beneficiary with the same authentication and Idempotency-Key header performs read-only reconciliation without needing the original payload. 200 returns the same receipt. 404 means no committed receipt is visible for this actor/key at lookup time. It is indeterminate, including when the original request is still running, and must never unlock a fresh registration automatically. Retry lookup or replay POST with the original key and payload. A replay can create the household if the first attempt did not commit. Never generate a new key for an unresolved attempt. An actor switch must keep the prior attempt isolated; reauthenticate as the original actor to recover it.
+
+Errors retain {"success":false,"error":"message"}: 400 invalid input or key; 401 missing/invalid session; 403 nonstaff; 409 key reused with different input; 404 GET receipt not visible; 405 unsupported method; 500 unexpected or unverifiable outcome. Treat conflict as requiring reconciliation of the original key, and transport/5xx as unknown. A rejection of a retry does not establish that an earlier attempt failed. OPTIONS supports GET/POST and the idempotency header. Responses are no-store.
+
+## Database and ownership
+
+The new private registration receipt table is separate from distribution keys. Its composite primary key serializes same-actor retries; claim, existing atomic registration, review writes and receipt update commit together. Browser roles cannot read or write receipts or execute the privileged RPCs. The service role is trusted to pass the verified actor. The stored receipt contains only the original response fields and minimal warnings; the normalized payload is private. No expiry is introduced, as deleting keys silently would permit duplicate creation. Retention and broader abuse protections require coordinated decisions.
+
+Yasmine's duplicate detection and permission work (AID-73, 20261128000100 through 20261128000300), QR issuance and registration-handler/security changes share these boundaries. Coordinate any normalization, role, QR or warning changes with this wrapper and its tests. Existing applied migrations and the existing RPC are untouched. The new migration version must be checked against concurrent branches before integration. No external task ownership or deployment status was changed.
+
+## Verification
+
+Focused SQL, independent-session concurrency and Edge handler coverage are supplied but not executed. Verify on an isolated synthetic database before release. Legacy keyless requests and UI reload recovery remain limitations until AID-220. No historical receipts can be reconstructed reliably by matching household fields.
