@@ -104,6 +104,9 @@ export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId
               <dd>{formatDistributionDate(details.distribution_date)}</dd>
             </div>
           </dl>
+          <p className="text-sm text-ink-muted">
+            First create the planned round. Then choose eligible households on the protected assignment page. No households are assigned by this step.
+          </p>
           {isPastDate(details.distribution_date) && (
             <Alert tone="warning">The distribution date has already passed.</Alert>
           )}
@@ -132,7 +135,7 @@ export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId
       content = (
         <>
           <Alert tone="warning" title="Creation could not be confirmed">
-            The round may already exist. Retry the same request to recover the result or complete the original creation.
+            The round may already exist. Retry the same request to recover the result or complete the original creation. Do not start a different round until this is resolved.
           </Alert>
           {phase.issue && (
             <Alert tone="danger" title="The original creation is still unresolved">
@@ -170,7 +173,7 @@ export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId
             tone="success"
             title={phase.recovered ? "Original creation confirmed" : "Creation confirmed"}
           >
-            The original creation completed. Open the stored round for current details and statistics.
+            The original creation completed. Current round details and assignment availability are loaded below before continuing.
           </Alert>
           <dl className="space-y-3 rounded-3xl border border-line bg-surface-raised p-6">
             <div>
@@ -192,11 +195,8 @@ export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId
               <Button variant="secondary" onClick={retryStorage}>Retry cleanup</Button>
             </Alert>
           )}
-          {phase.recovered && <RecoveredRound roundId={round.id} />}
+          <RecoveredRound roundId={round.id} />
           <div className="flex flex-wrap gap-3">
-            {!phase.recovered && (
-              <ActionLink href={assignmentHref(round.id)}>Continue to assignment</ActionLink>
-            )}
             <ActionLink href={distributionHref(round.id)} variant="secondary">
               View stored round
             </ActionLink>
@@ -214,7 +214,7 @@ export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId
     <section className="max-w-2xl space-y-4" aria-label="Protected distribution creation">
       <PageHeader
         title="Create distribution round"
-        description="This round will initially contain no households."
+        description="Create a planned round, verify its stored details, then assign eligible households."
       />
       {content}
     </section>
