@@ -11,7 +11,8 @@ type Dependencies = Parameters<typeof createRegistrationHandler>[0];
 const verifyUser = vi.fn<Dependencies["verifyUser"]>();
 const findStaff = vi.fn<Dependencies["findStaff"]>();
 const register = vi.fn<Dependencies["register"]>();
-const handler = createRegistrationHandler({ verifyUser, findStaff, register });
+const recover = vi.fn<Dependencies["recover"]>();
+const handler = createRegistrationHandler({ verifyUser, findStaff, register, recover });
 
 const requestData = { family_name: "Hassan Family", area: "Beirut" };
 const persisted: BeneficiaryRegistrationData = {
@@ -56,7 +57,7 @@ describe("registration authentication and permissions", () => {
 
     expect(response.status).toBe(204);
     expect(response.headers.get("access-control-allow-origin")).toBe("*");
-    expect(response.headers.get("access-control-allow-methods")).toBe("POST, OPTIONS");
+    expect(response.headers.get("access-control-allow-methods")).toBe("POST, GET, OPTIONS");
     expect(response.headers.get("access-control-allow-headers")).toContain("authorization");
     expect(verifyUser).not.toHaveBeenCalled();
     expect(register).not.toHaveBeenCalled();
@@ -302,6 +303,46 @@ describe("registration RPC results", () => {
 
     expect((await post()).status).toBe(500);
     expect(findStaff).not.toHaveBeenCalled();
+    expect(register).not.toHaveBeenCalled();
+  });
+});
+
+describe("keyed registration and reconciliation", () => {
+  const key = "b1234567-1234-4234-8234-123456789abc";
+  function keyed(method: "GET" | "POST", requestKey = key) {
+    return handler(new Request("https://example.test/functions/v1/register-beneficiary", {
+      method,
+      headers: { Authorization: "Bearer token", "Idempotency-Key": requestKey },
+      ...(method === "POST" ? { body: JSON.stringify({ ...requestData, registered_by: "spoofed" }) } : {}),
+    }));
+  }
+
+  it("returns the original minimal receipt with HTTP 200 on replay", async () => {
+    register.mockResolvedValue({ data: { ...persisted, replayed: true }, error: null });
+    const response = await keyed("POST");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true, data: persisted });
+    expect(register).toHaveBeenCalledWith({
+      p_family_name: requestData.family_name, p_area: requestData.area, p_phone: null,
+      p_registered_by: "verified-staff-id", p_idempotency_key: key,
+    });
+  });
+
+  it("returns 409 on changed input and rejects malformed keys", async () => {
+    register.mockResolvedValue({ data: null, error: { code: "AL409" } });
+    expect((await keyed("POST")).status).toBe(409);
+    expect((await keyed("POST", "invalid")).status).toBe(400);
+    expect(register).toHaveBeenCalledOnce();
+  });
+
+  it("looks up only the verified actor and reports absent receipts as unknown", async () => {
+    recover.mockResolvedValueOnce({ data: null, error: null });
+    const missing = await keyed("GET");
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ success: false, error: "No committed receipt found; outcome unknown" });
+    expect(recover).toHaveBeenCalledWith({ p_actor: "verified-staff-id", p_idempotency_key: key });
+    recover.mockResolvedValueOnce({ data: persisted, error: null });
+    expect((await keyed("GET")).status).toBe(200);
     expect(register).not.toHaveBeenCalled();
   });
 });

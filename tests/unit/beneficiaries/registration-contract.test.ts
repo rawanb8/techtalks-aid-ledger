@@ -14,7 +14,7 @@ type Dependencies = Parameters<typeof createRegistrationHandler>[0];
 const verifyUser = vi.fn<Dependencies["verifyUser"]>();
 const findStaff = vi.fn<Dependencies["findStaff"]>();
 const register = vi.fn<Dependencies["register"]>();
-const handler = createRegistrationHandler({ verifyUser, findStaff, register });
+const handler = createRegistrationHandler({ verifyUser, findStaff, register, recover: vi.fn<Dependencies["recover"]>() });
 const staffId = "11111111-1111-4111-8111-111111111111";
 const saved: BeneficiaryRegistrationData = {
   id: "a0a3fc52-d369-47c0-b602-ccb1cedb0f06",
