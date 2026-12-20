@@ -14,7 +14,7 @@ runtime acceptance, or a shared TDD update. AID-179's revised statistics semanti
 require separate team agreement. See [AID-150](AID-150-contracts-and-ownership.md).
 
 **AID-129 implementation:** API-08 assignment, its protected RPC and live existing-round
-picker are now implemented. Removal still requires a separate scoped follow-up.
+picker are now implemented. Assignment removal is deferred under AID-218.
 See [assignment implementation and verification](AID-129-assignment.md); code in
 this checkout is not evidence of a Supabase deployment or hosted verification.
 
@@ -25,7 +25,7 @@ this checkout is not evidence of a Supabase deployment or hosted verification.
 | Question | Decision proposed for approval |
 |---|---|
 | Write route | API-05 `POST /functions/v1/create-distribution`; API-08 `POST /functions/v1/manage-round-assignment`. No direct browser writes. |
-| Create and initial assignments | One transaction; optional explicit selection, empty array permitted. Always planned. |
+| Create and initial assignments | One transaction; optional explicit selection, empty array permitted. Always planned. Production UI creates an empty round and continues directly to assignment. |
 | Batch semantics | All-or-nothing for new ineligible assignments or protected removals. Reject invalid input first. |
 | Existing membership | No-op, even if the existing member has since become inactive/duplicate. Never create a second assignment or change pickup history. New assignments require active households. |
 | Limit | 1,000 raw submitted IDs before deduplication. Reject null, malformed, nested or oversized arrays. |
@@ -35,8 +35,8 @@ this checkout is not evidence of a Supabase deployment or hosted verification.
 | Selection tokens | Deferred; no token input, no 410 token expiry contract. Keep explicit selection IDs across pages, cap at 1,000. |
 | Dates | Valid finite ISO calendar dates (0001–9999); past dates allowed with a UI warning, not a backend rejection. |
 | Picker | Coordinator-guarded read-only security-invoker projection; minimal fields and existing RLS. |
-| Removal | API-08 action `remove` defined below, including atomic protection of completed pickup history. Reference supplied; coordinate task scope with AID-129 owner before promotion. |
-| API-07/09 | Status transitions and item mutations remain separate protected operations, not direct REST writes. No live QR or report endpoint in this change. |
+| Removal | API-08 action `remove` defined below, including atomic protection of completed pickup history. Future reference only; assignment removal is deferred under AID-218. |
+| API-07/09 | Protected transitions allow planned to active or cancelled, and active to completed; aid-item CRUD is planned-only. Preserve memberships and pickup history. Metadata editing is deferred. |
 
 AID-127 is a contract approval gate. It is not approval to deploy, or evidence that R3 is complete. API-07 activation is a separate implementation dependency for an entirely user-driven active-round workflow; test R3 assignment to an already-active synthetic round without inventing an activation route. Track the protected activation operation before declaring the full R3 journey complete.
 
@@ -76,7 +76,7 @@ HTTP 201 for first commit; HTTP 200 for a replay with the same actor, key and ca
 
 **Replay:** The immutable receipt may contain historical assignments, status or totals. Do not overwrite current UI state with replayed stats. Refetch authorized list/detail/membership reads after every successful write, particularly replay. Preserve the same key and canonical input across network uncertainty. Use the returned round ID to reconcile; names/dates are not unique. Same key with different canonical input returns 409. The SQL stores canonical JSON rather than MD5 to avoid hash collisions and inconsistent canonicalization. The key claim and result commit atomically; a failed create releases its key via rollback. No automatic key cleanup in S3. AID-214 persists a versioned coordinator-scoped envelope containing the request UUID and original normalized empty-round name/date with an empty beneficiary ID array in sessionStorage before dispatch. Reload validates the envelope and offers an explicit API-05 replay with the same key and payload. The handler derives the actor from the verified token, and SQL scopes the receipt and locks by actor/key. A 200 replay confirms the original commit; a 201 confirms completion of the same logical attempt. A rejection after uncertainty does not establish the original request failed. Restore failures (including legacy key-only markers) block creation; storage errors can be retried. Clear the envelope on definitive resolution or successful sign-out when storage is accessible. Refetch current round details and statistics and continue by the returned ID. Closed tabs, cleared storage and cross-device recovery remain outside scope. See [AID-128 creation and AID-214 recovery](AID-128-creation.md#retry-and-reconciliation).
 
-## 4. API-08 — add or remove assignments
+## 4. API-08 — add assignments (removal reference deferred)
 
 `POST /functions/v1/manage-round-assignment`
 
@@ -142,7 +142,7 @@ Aya and Rama should use the existing AID-111 query model. API-06/API-11 authoriz
 
 - AID-127/AID-139: ratify this revision together; resolve merge conflicts on PR #20 against current main, update relevant TDD routes and share the contract with Aya/Rama.
 - AID-128: promote reviewed creation RPC and private receipt table to an ordered migration; implement protected Edge Function with typed validation/envelope.
-- AID-129: promote assignment RPC; explicitly agree whether to include removal now or record a separate follow-up. The removal reference is included to resolve API-08 semantics, not evidence of production implementation. No frontend removal UI assumed.
+- AID-129: promote assignment RPC; removal is deferred under AID-218. The removal reference is included to resolve API-08 semantics, not evidence of production implementation. No frontend removal UI assumed.
 - AID-130: implement request-key retry behavior, consistent transaction lock ordering, safe failure handling and reconciliation.
 - AID-131: run existing and revised pgTAP suites, Edge Function request/response tests, and dev readback tests, including a tenth eligible household added after activation. Record exact commit and environment.
 - AID-140/141: Yasmine reviews final migration and independently exercises permission, eligibility and concurrent mutation/round/household/pickup races. Never run reference experiments against real beneficiary records.

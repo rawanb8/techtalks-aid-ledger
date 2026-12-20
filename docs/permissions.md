@@ -33,17 +33,19 @@ All writes go through Edge Functions. The SQL functions that write
 (`register_beneficiary_atomic`, `review_duplicate`) can only be executed by the
 service role, so the browser can't call them directly and skip the Edge Function.
 
-## Who can read what
+## Current read grants and agreed release requirements
 
 | Table / view | Volunteer | Coordinator |
 | --- | --- | --- |
 | `users` | Own profile | All staff profiles |
-| `beneficiaries` | All | All |
+| `beneficiaries` | All (current grant; exceeds release requirements) | All (current grant; exceeds release requirements) |
 | `duplicate_reviews`, `duplicate_review_details` | None | All |
 | `distribution_rounds` | Active rounds | All |
 | `round_items` | None | All |
 | `round_beneficiaries` | Assignments in active rounds | All |
 | `pickups` | None (decided with R4, Sprint 5) | All |
+
+AID-218 agrees synthetic-only release requirements. Ordinary volunteer reads expose household ID, family name, area and status; coordinators may additionally read operational phone numbers. Both roles receive the QR of a newly registered household. Ordinary reads exclude internal normalized fields and stored QR tokens for both roles. Existing QR retrieval is coordinator-only and deliberate for one household; bulk token access/export is prohibited. Enforcement and controlled retrieval remain tracked under AID-226/AID-229/AID-222. NGO approval of real-data access, consent and retention is required before future real-data use.
 
 Accounts that exist in Supabase Auth but have no row in `public.users` see nothing.
 Nobody can change roles through the API.
@@ -56,7 +58,7 @@ Nobody can change roles through the API.
 | Supabase's default privileges grant everything on new tables and functions in `public` to `anon` and `authenticated` | Every table or function added later would be open by default | `ALTER DEFAULT PRIVILEGES ... REVOKE`; each migration now grants explicitly |
 | Policies queried `public.users` inside each policy, per row | Slow and fragile (policy calls nested in policies) | Helpers `private.is_staff()` / `private.is_coordinator()`, wrapped in `(SELECT ...)` so they run once per query |
 | Coordinators could not read staff names | The review screen can't show who registered a household | Policy "Coordinators read staff profiles" |
-| Volunteers can't see pickup status (API-11 says they can) | Not needed until R4 | Left as is, noted for Sprint 5 |
+| Volunteers lack raw pickup visibility | Hidden rows must be treated as unavailable | Use protected individual verification and status reconciliation; additional paginated projection deferred under AID-218 |
 
 The rules otherwise match Sprint 1. Helpers live in the `private` schema, which
 the Supabase API does not expose.
