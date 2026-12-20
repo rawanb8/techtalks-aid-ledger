@@ -382,3 +382,24 @@ it("serves synthetic API requests over loopback HTTP (mock RPC, no database clai
     );
   }
 });
+
+it.each(["cancelled", "completed"])(
+  "enforces terminal-transition authorization and conflicts for %s",
+  async (status) => {
+    const body = { ...transition, status };
+    deps.findStaff.mockResolvedValueOnce({ data: { role: "volunteer" }, error: null });
+    await failure(await post(body), 403, "FORBIDDEN");
+    await failure(await post(body, { Authorization: "" }), 401, "SIGN_IN_REQUIRED");
+    expect(deps.transition).not.toHaveBeenCalled();
+    deps.transition.mockResolvedValueOnce({
+      data: null,
+      error: { code: "AL409", details: '{"reason":"transition_not_allowed"}' },
+    });
+    await failure(await post(body), 409, "ROUND_TRANSITION_NOT_ALLOWED");
+    expect(deps.transition).toHaveBeenCalledExactlyOnceWith({
+      p_round_id: roundId,
+      p_status: status,
+      p_actor: actor,
+    });
+  },
+);
