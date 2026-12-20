@@ -216,7 +216,11 @@ for (const width of [360, 390, 768, 1024, 1440]) {
         .getByRole("navigation", { name: "Breadcrumb" })
         .getByText("Create round", { exact: true }),
     ).toHaveAttribute("aria-current", "page");
-    await expect(page.getByText("This round will initially contain no households.")).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Protected distribution creation", exact: true })
+        .getByText("This round will initially contain no households.", { exact: true }),
+    ).toBeVisible();
     await roundDetails(page, `Food plan ${width}`);
     await page.getByRole("button", { name: "Edit round details" }).click();
     await expect(page.getByRole("textbox", { name: "Round name", exact: true })).toHaveValue(
