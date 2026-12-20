@@ -32,4 +32,107 @@ Verification status (2026-12-20), merged revision `4dbfb4257e5e1fdc813a048799ec3
 - `supabase/tests/registration_recovery_concurrency.ts`: **not executed**. Independent-session commit, conflict and rollback scenarios remain unverified. No ignored test was counted as a pass.
 - Environment: Windows local checkout with Deno 2.9.8 available. No disposable PostgreSQL/Supabase database, PostgreSQL client/server tools, Docker, WSL installation or configured isolated AID-215 database target was available. Ordered migrations could not be applied. No shared or hosted database was contacted.
 
-Before closing database verification, provision an isolated synthetic-only PostgreSQL/Supabase environment with pgTAP, apply all 18 ordered migrations, and execute both targeted files with the concurrency opt-in enabled. Hosted migration and Edge Function deployment remain AID-227. Legacy keyless requests and UI reload recovery remain limitations until AID-220. No historical receipts can be reconstructed reliably by matching household fields.
+
+### Remaining acceptance verification (2026-12-20)
+
+PR #45 is merged. The project owner reports that the migration was applied, basic SQL checks passed, and `register-beneficiary` was deployed. Individual basic SQL assertions and deployment logs were not supplied. Existing CI and focused handler results above remain usable evidence. The four database acceptance cases below still await execution.
+
+| Acceptance case | Existing evidence | Outstanding database evidence |
+| --- | --- | --- |
+| Concurrent same actor/key/payload | Mocked handler returns the original response on HTTP 200 replay. | Independent sessions actually contend, both results match including QR and warnings, and exactly one household and receipt exist. |
+| Changed payload | Mocked handler maps AL409 to HTTP 409. | Real AL409 after concurrent conflicting input, with original receipt and household preserved and no extra rows. |
+| Failed transaction | Focused SQL contains an invalid-input and missing-receipt assertion. | Force rollback after registration writes, check zero rows before retry, then verify retry creates one household and receipt. |
+| Lost response | Mocked handler checks verified-actor GET lookup, HTTP 404 and HTTP 200. Focused SQL contains a same-transaction receipt comparison. | Another connection recovers the committed snapshot, including original household and QR. |
+
+The revised `supabase/tests/registration_recovery_concurrency.ts` implements these checks, with independent PostgreSQL writer, retry and observer connections, explicit lock observation, JSONB equality and automatic fixture cleanup. Its Deno type check passed on Windows. Database execution remains pending because no database connection URL was available. The existing `014_registration_recovery.test.sql` is a single-transaction pgTAP test and does not establish independent-session behavior. It is not required for this remaining acceptance run. Reuse the completed basic SQL and handler evidence without rerunning those tests.
+
+#### Run the focused checks on Windows with Supabase
+
+1. Open PowerShell in the migrated project's checkout. Confirm Deno is available.
+
+   ```powershell
+   Set-Location 'C:\Users\hp\aid-ledger\techtalks-aid-ledger'
+   deno --version
+   ```
+
+   If Deno is missing, install it with `winget install --id DenoLand.Deno --exact`, open a new PowerShell window and repeat the commands. Deno 2.9.8 was available during preparation. No PostgreSQL CLI, Docker, pgTAP installation or SQL Editor session setup is needed for this runner.
+
+2. Open the Supabase Dashboard for the migrated synthetic-only test database. Select **Connect**, then **Session pooler**, and copy the PostgreSQL connection URI template (port `5432`, with `[YOUR-PASSWORD]` or `[YOUR-DATABASE-PASSWORD]` in place of the password). Session pooling supports Windows IPv4 connections and keeps each runner connection attached to a PostgreSQL session. The runner holds three connections concurrently. Use the database owner connection details shown in the dashboard, which permit fixture creation, RPC execution, receipt inspection and cleanup. The database password is the password chosen when the project was created. Obtain it from your secure password store or project maintainer. See [Supabase connection instructions](https://supabase.com/docs/guides/database/connecting-to-postgres). If the target is unavailable or lacks the applied migrations, arrange a migrated synthetic test database before proceeding.
+
+3. Set the connection variables for this PowerShell process using a hidden password prompt. Paste only the URI template at the first prompt. The password is URI-encoded automatically and kept in a process environment variable for Deno. Do not save it in project files or include it in terminal commands, screenshots, or reports.
+
+   ```powershell
+   $aid215Template = Read-Host 'Paste the session pooler URI template (password placeholder only)'
+   if ($aid215Template -notmatch '\[YOUR-(DATABASE-)?PASSWORD\]' -or $aid215Template -notmatch ':5432/') {
+       throw 'Use the session pooler URI template from Connect, with its password placeholder'
+   }
+   $aid215Secret = Read-Host 'Database password' -AsSecureString
+   $aid215Ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($aid215Secret)
+   try {
+       $aid215Encoded = [Uri]::EscapeDataString([Runtime.InteropServices.Marshal]::PtrToStringBSTR($aid215Ptr))
+       $env:AID215_TEST_DATABASE_URL = $aid215Template -replace '\[YOUR-(DATABASE-)?PASSWORD\]', $aid215Encoded
+       $env:AID215_DATABASE_TARGET = 'isolated-synthetic-only'
+   } finally {
+       [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($aid215Ptr)
+       Remove-Variable aid215Secret,aid215Ptr,aid215Encoded,aid215Template -ErrorAction SilentlyContinue
+   }
+   ```
+
+4. Run only the focused registration recovery runner. `--node-modules-dir=none` lets Deno use its own dependency cache, avoiding npm installation into the Next.js workspace. `--no-lock` prevents creating a repository lockfile. The PostgreSQL driver reads its standard connection environment variables, so Deno needs `--allow-env`. Deno may download the pinned `postgres@3.4.7` dependency on first use.
+
+   ```powershell
+   try {
+       deno test --node-modules-dir=none --no-lock --allow-net --allow-env supabase/tests/registration_recovery_concurrency.ts
+       $aid215Exit = $LASTEXITCODE
+   } finally {
+       Remove-Item Env:AID215_TEST_DATABASE_URL,Env:AID215_DATABASE_TARGET -ErrorAction SilentlyContinue
+   }
+   if ($aid215Exit -ne 0) { throw 'Registration verification failed; inspect the test output' }
+   ```
+
+   The test uses its own database connections and retains the first response only in memory as a test oracle, so no QR values are printed. No transaction is held across SQL Editor executions.
+
+5. Record results. Expected output includes the generated synthetic actor UUID (for cleanup identification only), all five pass messages below, and Deno reporting `1 passed`, `0 failed`, `0 ignored` with exit code zero.
+
+   ```text
+   PASS: concurrent identical requests, one household and receipt, full replay and independent committed recovery
+   PASS: changed input rejected with AL409, counts and original receipt preserved
+   PASS: rollback left zero households and receipts before retry
+   PASS: retry after rollback created exactly one new household and receipt
+   PASS: synthetic fixtures removed
+   ```
+
+   Any missing message, nonzero exit, ignored test, connection failure, missing lock contention, mismatched receipt, unexpected count, wrong SQLSTATE or cleanup failure means verification is incomplete. Record the failure stage and safe diagnostic message. The runner must complete all assertions to establish acceptance. Connection or permission problems are environment blockers, not evidence of a backend defect. Correct them and rerun only this file after confirming cleanup. For a further run, repeat steps 3 and 4 because credentials are cleared after the test.
+
+6. Cleanup is automatic in the runner's `finally` block, including after a failed assertion. It deletes only records tied to the randomly generated actor created by this invocation, in foreign-key order. If the process was interrupted or cleanup failed, copy the synthetic actor UUID printed by this invocation and run the following single SQL Editor batch against the same database. Replace `REPLACE_WITH_RUN_ACTOR_UUID` with that UUID. The guard verifies the synthetic email before deletion, and the whole block succeeds or rolls back together. If the actor is already gone, no rows need deleting. Do not use an actor from another run or a real staff account.
+
+   ```sql
+   DO $$
+   DECLARE fixture_actor uuid := 'REPLACE_WITH_RUN_ACTOR_UUID';
+   BEGIN
+     IF NOT EXISTS (SELECT 1 FROM auth.users WHERE id = fixture_actor) THEN
+       RAISE NOTICE 'Synthetic actor already absent';
+       RETURN;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM auth.users
+       WHERE id = fixture_actor AND email = 'aid215-' || fixture_actor::text || '@example.test') THEN
+       RAISE EXCEPTION 'Actor is not the synthetic fixture';
+     END IF;
+     DELETE FROM public.duplicate_reviews WHERE beneficiary_id IN
+       (SELECT id FROM public.beneficiaries WHERE registered_by = fixture_actor);
+     DELETE FROM private.registration_request_keys WHERE actor = fixture_actor;
+     DELETE FROM public.beneficiaries WHERE registered_by = fixture_actor;
+     DELETE FROM public.users WHERE id = fixture_actor;
+     DELETE FROM auth.users WHERE id = fixture_actor;
+     RAISE NOTICE 'Synthetic fixtures removed';
+   END $$;
+   ```
+
+   If the block reports a foreign-key error, retain the fixture UUID and inspect only dependencies of that fixture. Do not delete unrelated records. The pass message or successful fallback cleanup is needed to confirm fixture removal. The credential environment variables were cleared in step 4. If you stop before running step 4, clear them with `Remove-Item Env:AID215_TEST_DATABASE_URL,Env:AID215_DATABASE_TARGET -ErrorAction SilentlyContinue`.
+
+### Closure status
+
+- **AID-233:** Backend implementation is merged and deployed per the project owner. Close backend recovery acceptance once the focused run demonstrates that a separate connection in a new transaction retrieves the full committed snapshot and original persisted household/QR, after an in-flight lookup saw no committed receipt. Existing handler evidence covers the HTTP contract. Record the date, tested revision, sanitized target description, result and cleanup status in this document.
+- **AID-215:** Backend implementation is complete. Close backend acceptance after the same focused run additionally confirms genuine same-key contention, one committed household and receipt with identical replay, AL409 conflict without extra rows, and rollback with zero partial rows before retry. Record the actual results, including successful fixture cleanup. Until the run succeeds, both backend acceptance statuses remain pending.
+- **AID-220:** Frontend stable-key persistence, reload recovery, actor switching and user-facing acceptance remain separate. Legacy unkeyed registrations cannot guarantee recovery.
+- **AID-227:** Release/deployment parity remains separate. The migration application and Edge Function deployment are reported complete, with release parity evidence tracked under AID-227.
