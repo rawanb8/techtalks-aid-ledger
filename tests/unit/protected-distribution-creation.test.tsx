@@ -107,7 +107,7 @@ describe("protected distribution creation", () => {
     );
     expect(requireRouteAccess).toHaveBeenCalledExactlyOnceWith("/distributions");
     await screen.findByRole("button", { name: "Review distribution" });
-    expect(screen.getByText("This round will initially contain no households.")).toBeVisible();
+    expect(screen.getByText("Create a planned round, verify its stored details, then assign eligible households.")).toBeVisible();
     expect(create).not.toHaveBeenCalled();
   });
 

@@ -219,7 +219,7 @@ for (const width of [360, 390, 768, 1024, 1440]) {
     await expect(
       page
         .getByRole("region", { name: "Protected distribution creation", exact: true })
-        .getByText("This round will initially contain no households.", { exact: true }),
+        .getByText("Create a planned round, verify its stored details, then assign eligible households.", { exact: true }),
     ).toBeVisible();
     await roundDetails(page, `Food plan ${width}`);
     await page.getByRole("button", { name: "Edit round details" }).click();
