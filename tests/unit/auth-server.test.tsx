@@ -31,6 +31,13 @@ vi.mock("../../src/features/reporting/report-source", () => ({
   loadRoundReport: mocks.loadRoundReport,
 }));
 vi.mock("@supabase/ssr", () => ({ createServerClient: mocks.createClient }));
+vi.mock("../../src/lib/supabase/browser", () => ({
+  getSupabaseBrowserClient: () => ({
+    auth: {
+      onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
+    },
+  }),
+}));
 vi.mock("../../src/lib/supabase/config", () => ({
   getSupabasePublicConfig: () => ({ url: "https://example.supabase.co", publicKey: "test-key" }),
 }));

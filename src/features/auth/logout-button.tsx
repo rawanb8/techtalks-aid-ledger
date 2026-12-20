@@ -30,6 +30,13 @@ export function LogoutButton() {
       return;
     }
 
+    try {
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.startsWith("aidledger:distribution-create:pending:")) sessionStorage.removeItem(key);
+      }
+    } catch {
+      // Sign-out still succeeds when the browser blocks storage access.
+    }
     router.replace(ROUTES.login);
     router.refresh();
   }

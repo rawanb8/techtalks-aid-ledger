@@ -114,12 +114,15 @@ it("allows sign-in again after returning from Google with the browser Back butto
 
 it("signs out with the existing scope and refreshes the login page", async () => {
   mocks.signOut.mockResolvedValue({ error: null });
+  const marker = "aidledger:distribution-create:pending:synthetic";
+  sessionStorage.setItem(marker, "pending");
   render(<LogoutButton />);
   fireEvent.click(screen.getByRole("button", { name: "Log out" }));
 
   await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce());
   expect(mocks.signOut).toHaveBeenCalledWith();
   expect(mocks.replace).toHaveBeenCalledWith("/login");
+  expect(sessionStorage.getItem(marker)).toBeNull();
 });
 
 it("shows a logout failure without navigating away and allows a successful retry", async () => {

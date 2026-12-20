@@ -9,6 +9,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import {
+  isRecord,
+  isUuid,
+  parseCreationInput,
+} from "../../../supabase/functions/_shared/distribution-creation";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 import { createDistribution } from "./distribution-write-api";
 import { refreshDistributionReads } from "./distribution-invalidation";
@@ -32,11 +37,14 @@ type Phase =
   | {
       status: "confirmed";
       result: Extract<Result, { outcome: "confirmed" }>;
+      attempt: Attempt;
       markerCleared: boolean;
+      recovered: boolean;
     }
   | {
       status: "rejected";
       result: Rejection;
+      attempt: Attempt;
       markerCleared: boolean;
     };
 
@@ -44,9 +52,14 @@ const emptyFields = { name: "", distribution_date: "" };
 const CreationContext = createContext<ReturnType<typeof useCreationState> | null>(null);
 
 function useCreationState(coordinatorId: string) {
-  // The tab stores only the attempt key, under the verified coordinator's UUID.
+  // Store only the normalized empty-round request and key for this coordinator.
   const marker = `aidledger:distribution-create:pending:${coordinatorId}`;
+  function serialize(attempt: Attempt) {
+    return JSON.stringify({ version: 1, actor: coordinatorId, ...attempt });
+  }
+
   const [fields, setFields] = useState<DistributionFields>(emptyFields);
+  const sessionEnded = useRef(false);
   const current = useRef<Phase>({ status: "checking" });
   const [phase, setPhase] = useState<Phase>({ status: "checking" });
 
@@ -56,25 +69,96 @@ function useCreationState(coordinatorId: string) {
     setPhase(next);
   }, []);
 
+  const restore = useCallback(() => {
+    try {
+      const stored = sessionStorage.getItem(marker);
+      if (stored === null) {
+        transition({ status: "details" });
+        return;
+      }
+      let context: unknown;
+      try {
+        context = JSON.parse(stored);
+      } catch {
+        transition({ status: "blocked", reason: "reconcile" });
+        return;
+      }
+      if (
+        !isRecord(context) ||
+        context.version !== 1 ||
+        context.actor !== coordinatorId ||
+        !isUuid(context.key) ||
+        !isRecord(context.payload)
+      ) {
+        transition({ status: "blocked", reason: "reconcile" });
+        return;
+      }
+      const payload = parseCreationInput(context.payload);
+      if (
+        !payload ||
+        payload.beneficiary_ids.length !== 0 ||
+        payload.name !== context.payload.name ||
+        !Array.isArray(context.payload.beneficiary_ids)
+      ) {
+        transition({ status: "blocked", reason: "reconcile" });
+        return;
+      }
+      const attempt: Attempt = { key: context.key, payload: { ...payload, beneficiary_ids: [] } };
+      // Require the exact stored envelope, including its owner and version.
+      if (stored !== JSON.stringify({ version: 1, actor: coordinatorId, ...attempt })) {
+        transition({ status: "blocked", reason: "reconcile" });
+        return;
+      }
+      setFields(payload);
+      transition({ status: "unknown", attempt });
+    } catch {
+      transition({ status: "blocked", reason: "storage" });
+    }
+  }, [coordinatorId, marker, transition]);
+
   useEffect(() => {
     let active = true;
-    // Read after hydration. A blocked or unreadable marker must never enable Create.
     queueMicrotask(() => {
-      if (!active || current.current.status !== "checking") return;
-      try {
-        transition(
-          sessionStorage.getItem(marker) === null
-            ? { status: "details" }
-            : { status: "blocked", reason: "reconcile" },
-        );
-      } catch {
-        transition({ status: "blocked", reason: "storage" });
-      }
+      if (active && current.current.status === "checking") restore();
     });
     return () => {
       active = false;
     };
-  }, [marker, transition]);
+  }, [restore]);
+
+  useEffect(() => {
+    const { data: { subscription } } = getSupabaseBrowserClient().auth.onAuthStateChange((event, session) => {
+      if (event !== "SIGNED_OUT" && (!session || session.user.id === coordinatorId)) return;
+      sessionEnded.current = true;
+      if (event === "SIGNED_OUT") {
+        try {
+          sessionStorage.removeItem(marker);
+        } catch {
+          // The browser may deny storage access even during sign-out.
+        }
+      }
+      setFields(emptyFields);
+      transition({ status: "blocked", reason: "session" });
+    });
+    return () => subscription.unsubscribe();
+  }, [coordinatorId, marker, transition]);
+
+  function clearAttempt(attempt: Attempt) {
+    try {
+      if (sessionStorage.getItem(marker) === serialize(attempt)) sessionStorage.removeItem(marker);
+      return sessionStorage.getItem(marker) === null;
+    } catch {
+      return false;
+    }
+  }
+
+  function retryStorage() {
+    const state = current.current;
+    if (state.status === "blocked" && state.reason === "storage") restore();
+    if ((state.status === "confirmed" || state.status === "rejected") && !state.markerCleared) {
+      transition({ ...state, markerCleared: clearAttempt(state.attempt) });
+    }
+  }
 
   function updateFields(next: DistributionFields) {
     if (current.current.status === "details") setFields(next);
@@ -106,6 +190,7 @@ function useCreationState(coordinatorId: string) {
     transition({ status: "submitting" });
 
     function failCheck(reason: "storage" | "session" | "reconcile") {
+      if (sessionEnded.current) return;
       transition(
         state.status === "unknown"
           ? { status: "unknown", attempt: state.attempt, issue: { reason } }
@@ -127,11 +212,13 @@ function useCreationState(coordinatorId: string) {
       return;
     }
 
+    if (sessionEnded.current) return;
+
     let attempt: Attempt;
     try {
       const stored = sessionStorage.getItem(marker);
       if (state.status === "unknown") {
-        if (stored !== state.attempt.key) {
+        if (stored !== serialize(state.attempt)) {
           failCheck("reconcile");
           return;
         }
@@ -142,8 +229,8 @@ function useCreationState(coordinatorId: string) {
           return;
         }
         attempt = { key: crypto.randomUUID(), payload: state.payload };
-        sessionStorage.setItem(marker, attempt.key);
-        if (sessionStorage.getItem(marker) !== attempt.key) {
+        sessionStorage.setItem(marker, serialize(attempt));
+        if (sessionStorage.getItem(marker) !== serialize(attempt)) {
           failCheck("storage");
           return;
         }
@@ -162,6 +249,7 @@ function useCreationState(coordinatorId: string) {
     } catch {
       result = { outcome: "unknown" };
     }
+    if (sessionEnded.current) return;
     if (result.outcome === "unknown") {
       transition({ status: "unknown", attempt });
       return;
@@ -182,25 +270,23 @@ function useCreationState(coordinatorId: string) {
       }
     }
 
-    let markerCleared = false;
-    try {
-      if (sessionStorage.getItem(marker) === attempt.key) {
-        sessionStorage.removeItem(marker);
-        markerCleared = sessionStorage.getItem(marker) === null;
-      }
-    } catch {
-      // The response is definitive, but a new creation must wait for reconciliation.
-    }
+    const markerCleared = clearAttempt(attempt);
     if (result.outcome === "confirmed") {
       refreshDistributionReads();
       setFields(emptyFields);
-      transition({ status: "confirmed", result, markerCleared });
+      transition({
+        status: "confirmed",
+        result,
+        attempt,
+        markerCleared,
+        recovered: state.status === "unknown" || result.data.replayed,
+      });
     } else {
-      transition({ status: "rejected", result, markerCleared });
+      transition({ status: "rejected", result, attempt, markerCleared });
     }
   }
 
-  return { coordinatorId, fields, phase, updateFields, review, edit, startAnother, submit };
+  return { coordinatorId, fields, phase, updateFields, review, edit, startAnother, submit, retryStorage };
 }
 
 export function DistributionCreationProvider({

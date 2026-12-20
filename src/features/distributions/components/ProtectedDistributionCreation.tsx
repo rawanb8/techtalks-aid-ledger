@@ -7,9 +7,11 @@ import { Alert } from "../../../components/ui/Alert";
 import { Button } from "../../../components/ui/Button";
 import { LoadingState } from "../../../components/ui/LoadingState";
 import { PageHeader } from "../../../components/ui/PageHeader";
-import { ROUTES, distributionHref } from "../../../config/routes";
+import { ROUTES, assignmentHref, distributionHref } from "../../../config/routes";
 import { formatDistributionDate } from "../content";
 import { useProtectedDistributionCreation } from "../distribution-creation-session";
+import { useDistributionDetails, useRoundBeneficiaries } from "../use-distribution-reads";
+import { canAssignBeneficiaries } from "../assignment-preview";
 import { DistributionForm } from "./DistributionForm";
 
 const beirutDate = new Intl.DateTimeFormat("en", {
@@ -46,7 +48,7 @@ const rejectedMessages: Record<string, string> = {
 export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId: string }) {
   const creation = useProtectedDistributionCreation();
   const router = useRouter();
-  const { fields, phase, review, edit, submit, startAnother, updateFields } = creation;
+  const { fields, phase, review, edit, submit, startAnother, updateFields, retryStorage } = creation;
   const reviewAction = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (phase.status === "review") reviewAction.current?.querySelector("button")?.focus();
@@ -85,9 +87,10 @@ export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId
               {rejectedMessages[phase.result.error.code] ??
                 "Review the round details before trying again."}
               {!phase.markerCleared && (
-                <p>
-                  The pending marker could not be cleared. Reconcile before creating another round.
-                </p>
+                <div>
+                  <p>The pending marker could not be cleared. Reconcile before creating another round.</p>
+                  <Button variant="secondary" onClick={retryStorage}>Retry cleanup</Button>
+                </div>
               )}
             </Alert>
           )}
@@ -129,7 +132,7 @@ export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId
       content = (
         <>
           <Alert tone="warning" title="Creation could not be confirmed">
-            The round may already exist. Retry the same request to recover the result.
+            The round may already exist. Retry the same request to recover the result or complete the original creation.
           </Alert>
           {phase.issue && (
             <Alert tone="danger" title="The original creation is still unresolved">
@@ -150,27 +153,32 @@ export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId
       content = (
         <Alert tone="danger" title="Creation blocked">
           {blockedMessages[phase.reason]}
+          {phase.reason === "storage" && (
+            <Button variant="secondary" onClick={retryStorage}>
+              Check storage again
+            </Button>
+          )}
         </Alert>
       );
       break;
     case "confirmed": {
-      const { round, replayed } = phase.result.data;
+      const { round } = phase.result.data;
       return (
         <section className="max-w-2xl space-y-4" aria-label="Distribution creation receipt">
           <PageHeader title="Distribution round created" />
           <Alert
             tone="success"
-            title={replayed ? "Original creation confirmed" : "Creation confirmed"}
+            title={phase.recovered ? "Original creation confirmed" : "Creation confirmed"}
           >
-            The round was created without households.
+            The original creation completed. Open the stored round for current details and statistics.
           </Alert>
           <dl className="space-y-3 rounded-3xl border border-line bg-surface-raised p-6">
             <div>
-              <dt>Round name</dt>
+              <dt>Original round name</dt>
               <dd className="[overflow-wrap:anywhere] font-semibold">{round.name}</dd>
             </div>
             <div>
-              <dt>Distribution date</dt>
+              <dt>Original distribution date</dt>
               <dd>{formatDistributionDate(round.distribution_date)}</dd>
             </div>
             <div>
@@ -181,9 +189,14 @@ export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId
           {!phase.markerCleared && (
             <Alert tone="warning">
               The pending marker could not be cleared. Reconcile before creating another round.
+              <Button variant="secondary" onClick={retryStorage}>Retry cleanup</Button>
             </Alert>
           )}
+          {phase.recovered && <RecoveredRound roundId={round.id} />}
           <div className="flex flex-wrap gap-3">
+            {!phase.recovered && (
+              <ActionLink href={assignmentHref(round.id)}>Continue to assignment</ActionLink>
+            )}
             <ActionLink href={distributionHref(round.id)} variant="secondary">
               View stored round
             </ActionLink>
@@ -205,5 +218,46 @@ export function ProtectedDistributionCreation({ coordinatorId }: { coordinatorId
       />
       {content}
     </section>
+  );
+}
+
+function RecoveredRound({ roundId }: { roundId: string }) {
+  const details = useDistributionDetails(roundId);
+  const assignments = useRoundBeneficiaries(roundId);
+  if (details.status === "error" || assignments.status === "error") {
+    return (
+      <Alert tone="warning" title="Current round details could not be loaded">
+        Creation is confirmed. Retry the current round reads.
+        <Button
+          variant="secondary"
+          onClick={() => {
+            details.retry();
+            assignments.retry();
+          }}
+        >
+          Retry round details
+        </Button>
+      </Alert>
+    );
+  }
+  if (details.status === "not-found")
+    return <Alert tone="warning">The stored round is unavailable.</Alert>;
+  if (details.status !== "success" || !("data" in assignments))
+    return <LoadingState layout="content" />;
+  const { data: round } = details;
+  const { data } = assignments;
+  return (
+    <div className="space-y-3">
+      <h2 className="font-semibold">Current round details</h2>
+      <p className="[overflow-wrap:anywhere]">
+        {round.name}, {formatDistributionDate(round.distribution_date)}, {round.status}
+      </p>
+      <p>
+        Assigned {data.total}, Completed {data.pickupTotals?.completed ?? "Unavailable"}, Pending {data.pickupTotals?.pending ?? "Unavailable"}
+      </p>
+      {canAssignBeneficiaries(round.status) && (
+        <ActionLink href={assignmentHref(roundId)}>Continue to assignment</ActionLink>
+      )}
+    </div>
   );
 }

@@ -97,6 +97,22 @@ describe("protected API-05", () => {
     expect(response.status).toBe(200);
     expect((await response.json()).data).toEqual({ ...receipt, replayed: true });
   });
+  it("scopes replay to the verified coordinator even when another actor supplies the same key", async () => {
+    const otherActor = "10000000-0000-4000-8000-000000000002";
+    const otherId = "30000000-0000-4000-8000-000000000002";
+    deps.create.mockImplementation(async ({ p_actor }) => ({
+      data: p_actor === actor ? { ...receipt, replayed: true } : { ...receipt, round: { ...receipt.round, id: otherId } },
+      error: null,
+    }));
+    expect((await post()).status).toBe(200);
+    deps.verifyUser.mockResolvedValue({ data: { user: { id: otherActor } }, error: null });
+    const response = await post();
+    expect(response.status).toBe(201);
+    expect((await response.json()).data.round.id).toBe(otherId);
+    expect(deps.create).toHaveBeenLastCalledWith(expect.objectContaining({ p_actor: otherActor, p_idempotency_key: key }));
+    expect((await post({ ...input, actor })).status).toBe(400);
+    expect(deps.create).toHaveBeenCalledTimes(2);
+  });
   it.each([
     {},
     { ...input, name: "" },
