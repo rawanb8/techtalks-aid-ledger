@@ -102,29 +102,39 @@ migration. Do not drop the table or hide incompatibility with IF NOT EXISTS.
 
 ## Retry and reconciliation
 
-`CreationController` lives in the coordinator layout, independently of page
-lifetimes. It creates one UUID per logical attempt and stores canonical input
-with that key in memory. Before dispatch it stores **only** the key in
-`sessionStorage["aidledger:pending-create:<coordinator UUID>"]`; no selections,
-names, dates, QR tokens or credentials are persisted. Storage failure prevents
-dispatch. Concurrent submit is disabled synchronously.
+AID-214 (including AID-230 and AID-232) extends the coordinator layout's
+`DistributionCreationProvider` to restore an uncertain attempt after a same-tab
+reload. Before dispatch, it writes a versioned envelope under
+`sessionStorage["aidledger:distribution-create:pending:<coordinator UUID>"]`.
+The envelope contains the actor UUID, random request UUID and canonical empty-round
+payload (name, date and empty beneficiary ID array). No credentials, session or QR
+tokens, or household records are stored. The provider validates the version,
+owner, key and canonical payload before restoring it. Legacy key-only, malformed
+or incompatible entries block fresh creation pending manual reconciliation.
+Storage read/write failure blocks dispatch and offers a storage recheck.
 
-Network failures, invalid/missing receipts and 5xx responses do not prove rollback.
-They freeze the attempt, retain its marker and offer an explicit retry of the
-original key/input. Later validation/auth/rate-limit failures do not clear an
-already uncertain attempt. Input changes cannot silently generate a replacement
-key. Known terminal first-attempt failures clear the key and retain the form.
-Same-tab reload with only a marker blocks creation: original input cannot be
-reconstructed from storage. The coordinator must review live rounds and explicitly
-confirm a deliberately new creation. Names/dates do not uniquely identify rounds.
-Cross-device recovery, cleared storage and closed-tab recovery remain out of scope.
+Recovery is explicit: the coordinator chooses **Retry same creation**. The browser
+checks the current session identity and pins its access token for API-05. The Edge
+handler verifies that token and coordinator role and supplies the verified actor
+to the service-only RPC. The private receipt table is inaccessible to browser
+roles. The existing `(actor, idempotency_key)` uniqueness and transaction serialize
+concurrent matching requests. A committed attempt returns its original receipt
+(200); an uncommitted attempt may complete using the original key (201). A different
+payload with the same actor/key conflicts. No new endpoint or SQL migration is needed.
+API-05 still accepts optional atomic initial assignments; the protected creation UI
+continues to create an empty round before assignment.
 
-Success/replay clears the draft and marker, announces confirmation, invalidates
-existing distribution reads and navigates to the returned database ID. The detail
-screen then fetches authoritative metadata, memberships and totals through the
-existing AID-163/164/165 adapters. Historical receipt stats never become current
-read state. List/detail routes now compose those adapters instead of demo records.
-Synthetic creation remains solely in an explicit legacy unit-test fixture.
+A definitive first-attempt rejection clears the envelope and permits correction.
+A retry rejection, invalid response, timeout or server failure after uncertainty
+keeps the original attempt unresolved. Absence of a receipt is not evidence of
+rollback. No fresh key is generated automatically. Success clears the envelope and
+invalidates existing reads; recovered confirmation reads current metadata and
+membership totals using authorized adapters, then offers assignment for an eligible
+round. Assignment failure never resubmits creation. Sign-out clears pending envelopes
+in the current tab when storage is available. Storage cleanup failure blocks another
+creation until reconciliation. Closed tabs, clearing browser storage, other devices,
+and legacy key-only entries cannot be automatically recovered by this design.
+Broader assignment recovery and UX remain AID-219.
 
 ## Integration dependencies
 

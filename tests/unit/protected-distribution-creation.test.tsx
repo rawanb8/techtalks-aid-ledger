@@ -7,9 +7,10 @@ import { createDistribution } from "../../src/features/distributions/distributio
 import { refreshDistributionReads } from "../../src/features/distributions/distribution-invalidation";
 import { validateProtectedDistribution } from "../../src/features/distributions/distribution-validation";
 
-const { replace, getSession, requireRouteAccess } = vi.hoisted(() => ({
+const { replace, getSession, requireRouteAccess, onAuthStateChange } = vi.hoisted(() => ({
   replace: vi.fn(),
   getSession: vi.fn(),
+  onAuthStateChange: vi.fn(),
   requireRouteAccess: vi.fn(),
 }));
 vi.mock("../../src/features/distributions/distribution-invalidation", () => ({
@@ -18,7 +19,11 @@ vi.mock("../../src/features/distributions/distribution-invalidation", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 vi.mock("../../src/lib/auth/server", () => ({ requireRouteAccess }));
 vi.mock("../../src/lib/supabase/browser", () => ({
-  getSupabaseBrowserClient: () => ({ auth: { getSession } }),
+  getSupabaseBrowserClient: () => ({ auth: { getSession, onAuthStateChange } }),
+}));
+vi.mock("../../src/features/distributions/use-distribution-reads", () => ({
+  useDistributionDetails: () => ({ status: "success", data: { name: "Updated round", distribution_date: "2024-02-29", status: "active" } }),
+  useRoundBeneficiaries: () => ({ status: "success", data: { total: 3, pickupTotals: { completed: 1, pending: 2 } } }),
 }));
 vi.mock("../../src/features/distributions/distribution-write-api", () => ({
   createDistribution: vi.fn(),
@@ -33,6 +38,7 @@ const submissionOptions = { idempotencyKey: attemptKey, accessToken };
 const roundId = "30000000-0000-4000-8000-000000000001";
 const storageKey = `aidledger:distribution-create:pending:${coordinator}`;
 const payload = { name: "Winter food", distribution_date: "2024-02-29", beneficiary_ids: [] };
+const savedAttempt = JSON.stringify({ version: 1, actor: coordinator, key: attemptKey, payload });
 
 function screenFor(id = coordinator) {
   return (
@@ -77,6 +83,7 @@ async function fillAndReview() {
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
+  onAuthStateChange.mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } });
   getSession.mockResolvedValue({
     data: { session: { user: { id: coordinator }, access_token: accessToken } },
     error: null,
@@ -121,7 +128,7 @@ describe("protected distribution creation", () => {
     "displays the server receipt for HTTP %i without navigating",
     async (status) => {
       create.mockImplementationOnce(async () => {
-        expect(sessionStorage.getItem(storageKey)).toBe(attemptKey);
+        expect(sessionStorage.getItem(storageKey)).toBe(savedAttempt);
         expect(sessionStorage.length).toBe(1);
         return confirmed(status);
       });
@@ -194,7 +201,7 @@ describe("protected distribution creation", () => {
     fireEvent.click(await fillAndReview());
     const retry = await screen.findByRole("button", { name: "Retry same creation" });
     expect(create).toHaveBeenCalledOnce();
-    expect(sessionStorage.getItem(storageKey)).toBe(attemptKey);
+    expect(sessionStorage.getItem(storageKey)).toBe(savedAttempt);
     expect(screen.queryByRole("button", { name: "Edit round details" })).not.toBeInTheDocument();
     fireEvent.click(retry);
 
@@ -225,7 +232,7 @@ describe("protected distribution creation", () => {
       fireEvent.click(await fillAndReview());
       fireEvent.click(await screen.findByRole("button", { name: "Retry same creation" }));
       expect(await screen.findByText("The original creation is still unresolved")).toBeVisible();
-      expect(sessionStorage.getItem(storageKey)).toBe(attemptKey);
+      expect(sessionStorage.getItem(storageKey)).toBe(savedAttempt);
       expect(screen.queryByRole("button", { name: "Create empty round" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Edit round details" })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Retry same creation" }));
@@ -263,7 +270,7 @@ describe("protected distribution creation", () => {
       fireEvent.click(retry);
       expect(await screen.findByText("The original creation is still unresolved")).toBeVisible();
       expect(create).toHaveBeenCalledTimes(1);
-      expect(sessionStorage.getItem(storageKey)).toBe(attemptKey);
+      expect(sessionStorage.getItem(storageKey)).toBe(savedAttempt);
       fireEvent.click(screen.getByRole("button", { name: "Retry same creation" }));
 
       expect(await screen.findByText("Original creation confirmed")).toBeVisible();
@@ -275,18 +282,29 @@ describe("protected distribution creation", () => {
     },
   );
 
-  it("blocks fresh creation after a marker-only reload", async () => {
-    create.mockResolvedValueOnce({ outcome: "unknown" });
+  it("restores the original attempt after reload and recovers its committed round", async () => {
+    create.mockResolvedValueOnce({ outcome: "unknown" }).mockResolvedValueOnce(confirmed(200));
     const view = render(screenFor());
     fireEvent.click(await fillAndReview());
     await screen.findByRole("button", { name: "Retry same creation" });
     view.unmount();
     render(screenFor());
-    expect(await screen.findByText(/reconcile it against stored rounds/i)).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Retry same creation" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Review distribution" })).not.toBeInTheDocument();
-    expect(sessionStorage.getItem(storageKey)).toBe(attemptKey);
+    const retry = await screen.findByRole("button", { name: "Retry same creation" });
     expect(create).toHaveBeenCalledOnce();
+    act(() => { retry.click(); retry.click(); });
+    await screen.findByText("Original creation confirmed");
+    expect(create.mock.calls).toEqual([[payload, submissionOptions], [payload, submissionOptions]]);
+    expect(crypto.randomUUID).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+    expect(screen.getByText("Assigned 3, Completed 1, Pending 2")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Continue to assignment" })).toHaveAttribute("href", `/distributions/${roundId}/assign`);
+  });
+
+  it.each(["not-json", attemptKey, savedAttempt.replace(coordinator, otherCoordinator)])("blocks malformed, legacy and foreign-owner restored context (%#)", async (stored) => {
+    sessionStorage.setItem(storageKey, stored);
+    render(screenFor());
+    expect(await screen.findByText(/reconcile it against stored rounds/i)).toBeVisible();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("keeps the original attempt when the creation view remounts within the same coordinator session", async () => {
@@ -341,8 +359,18 @@ describe("protected distribution creation", () => {
 
     expect(await screen.findByRole("textbox", { name: /round name/i })).toHaveValue("");
     expect(screen.queryByRole("button", { name: "Retry same creation" })).not.toBeInTheDocument();
-    expect(sessionStorage.getItem(storageKey)).toBe(attemptKey);
+    expect(sessionStorage.getItem(storageKey)).toBe(savedAttempt);
     expect(create).toHaveBeenCalledOnce();
+  });
+
+  it("clears the recovery envelope on sign-out and hides the pending attempt", async () => {
+    create.mockResolvedValueOnce({ outcome: "unknown" });
+    render(screenFor());
+    fireEvent.click(await fillAndReview());
+    await screen.findByRole("button", { name: "Retry same creation" });
+    act(() => onAuthStateChange.mock.calls[0][0]("SIGNED_OUT", null));
+    expect(sessionStorage.getItem(storageKey)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry same creation" })).not.toBeInTheDocument();
   });
 
   it("blocks a stale route if the authenticated browser user has changed", async () => {
@@ -389,7 +417,7 @@ describe("protected distribution creation", () => {
     expect(await screen.findByText(roundId)).toBeVisible();
     expect(screen.getByText(/pending marker could not be cleared/i)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Create another round" })).not.toBeInTheDocument();
-    expect(sessionStorage.getItem(storageKey)).toBe(attemptKey);
+    expect(sessionStorage.getItem(storageKey)).toBe(savedAttempt);
   });
 
   it("requires reconciliation when the API reports that the key was already used", async () => {
@@ -401,7 +429,7 @@ describe("protected distribution creation", () => {
     render(screenFor());
     fireEvent.click(await fillAndReview());
     expect(await screen.findByText(/reconcile the earlier request/i)).toBeVisible();
-    expect(sessionStorage.getItem(storageKey)).toBe(attemptKey);
+    expect(sessionStorage.getItem(storageKey)).toBe(savedAttempt);
     expect(crypto.randomUUID).toHaveBeenCalledOnce();
   });
 

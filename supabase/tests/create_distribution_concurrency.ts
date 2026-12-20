@@ -17,7 +17,8 @@ Deno.test({
       await db`insert into auth.users(id,email) values (${actor}, ${`aid128-${actor}@example.test`})`;
       await db`insert into public.users(id,full_name,role) values (${actor}, 'AID128 Synthetic Coordinator', 'coordinator')`;
       await db`insert into public.beneficiaries(id,family_name,area,registered_by) values (${household}, 'AID128 Synthetic Family', 'Test area', ${actor})`;
-      for (const scenario of ["commit", "conflict", "rollback"] as const) {
+      for (const scenario of ["commit", "conflict", "rollback", "empty-reload"] as const) {
+        const ids = scenario === "empty-reload" ? [] : [household];
         const key = crypto.randomUUID();
         const name = `AID128 ${scenario} ${key}`;
         let release!: () => void;
@@ -32,7 +33,7 @@ Deno.test({
         const first = db
           .begin(async (tx) => {
             const [result] =
-              await tx`select public.create_distribution_round(${name}, '2026-12-10'::date, array[${household}::uuid], ${actor}::uuid, ${key}::uuid) as receipt`;
+              await tx`select public.create_distribution_round(${name}, '2026-12-10'::date, CASE WHEN ${ids.length === 0} THEN '{}'::uuid[] ELSE array[${household}::uuid] END, ${actor}::uuid, ${key}::uuid) as receipt`;
             firstId = result.receipt.round.id;
             ready();
             await gate;
@@ -50,7 +51,7 @@ Deno.test({
         ]);
         let finished = false;
         const second =
-          db`select public.create_distribution_round(${scenario === "conflict" ? `${name} different` : name}, '2026-12-10'::date, array[${household}::uuid], ${actor}::uuid, ${key}::uuid) as receipt`.then(
+          db`select public.create_distribution_round(${scenario === "conflict" ? `${name} different` : name}, '2026-12-10'::date, CASE WHEN ${ids.length === 0} THEN '{}'::uuid[] ELSE array[${household}::uuid] END, ${actor}::uuid, ${key}::uuid) as receipt`.then(
             (result) => {
               finished = true;
               return { result, error: null };
@@ -78,9 +79,9 @@ Deno.test({
         } else {
           if (outcome.error) throw outcome.error;
           const receipt = outcome.result![0].receipt;
-          if (receipt.replayed !== (scenario === "commit"))
+          if (receipt.replayed !== (scenario === "commit" || scenario === "empty-reload"))
             throw new Error("Incorrect replay status");
-          if (scenario === "commit" && receipt.round.id !== firstId)
+          if ((scenario === "commit" || scenario === "empty-reload") && receipt.round.id !== firstId)
             throw new Error("Same key created a second round");
           if (scenario === "rollback" && receipt.round.id === firstId)
             throw new Error("Aborted round survived");
@@ -90,7 +91,7 @@ Deno.test({
         if (count.total !== 1) throw new Error("Expected exactly one committed round per key");
         const [membership] =
           await db`select count(*)::int as total from public.round_beneficiaries rb join public.distribution_rounds r on r.id=rb.round_id where r.name=${name}`;
-        if (membership.total !== 1) throw new Error("Expected exactly one committed membership");
+        if (membership.total !== ids.length) throw new Error("Unexpected committed membership count");
       }
     } finally {
       await db.end({ timeout: 5 });

@@ -415,8 +415,7 @@ round/outcome; reusing a key with different input returns 409. Define retention,
 concurrent replay handling, lookup/reconciliation and expiry before implementation.
 This needs backend storage/transaction design separately agreed; no idempotency or
 draft columns are being added here. Keep the key across a failed/uncertain retry; issue
-a new key only for a deliberately new logical creation. Session-only memory cannot
-recover an unknown result after refresh without an agreed server recovery contract.
+a new key only for a deliberately new logical creation. AID-214 implements same-tab reload recovery through the existing actor-scoped API-05 replay contract. See [creation recovery](AID-128-creation.md#retry-and-reconciliation) for persistence, authorization, cleanup and current-read reconciliation.
 
 ## Cross-page and all-matching selection proposal
 

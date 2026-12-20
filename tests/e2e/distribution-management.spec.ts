@@ -140,7 +140,7 @@ for (const width of [360, 390, 768, 1024, 1440]) {
   });
 }
 
-test("lost commit response retains the original key and replays safely", async ({ page }) => {
+test("lost commit response survives reload and replays safely", async ({ page }) => {
   const requests: Array<{ key: string | undefined; body: unknown }> = [];
   let committedRoundId: string | undefined;
   await page.route("**/functions/v1/create-distribution", async (route) => {
@@ -159,6 +159,8 @@ test("lost commit response retains the original key and replays safely", async (
   await fillDetails(page, "Synthetic uncertain round");
   await page.getByRole("button", { name: "Create empty round", exact: true }).click();
   await expect(page.getByText("Creation could not be confirmed", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Creation could not be confirmed", { exact: true })).toBeVisible();
   const replay = page.waitForResponse(
     (res) => res.url().endsWith("/functions/v1/create-distribution") && res.status() === 200,
   );
@@ -176,6 +178,9 @@ test("lost commit response retains the original key and replays safely", async (
   expect(requests).toHaveLength(2);
   expect(requests[0].key).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
   expect(requests[0]).toEqual(requests[1]);
+  await page.goto(ROUTES.distributions);
+  await page.getByRole("searchbox", { name: "Search rounds" }).fill("Synthetic uncertain round");
+  await expect(page.getByRole("link", { name: "Synthetic uncertain round", exact: true })).toHaveCount(1);
 });
 
 test("refresh with opaque marker blocks new creation pending reconciliation", async ({ page }) => {
