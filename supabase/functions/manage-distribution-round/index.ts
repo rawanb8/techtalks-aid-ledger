@@ -20,7 +20,7 @@ Deno.serve(
     findStaff: (id) => admin.from("users").select("role").eq("id", id).maybeSingle(),
     transition: (args) => admin.rpc("transition_distribution_round", args),
     item: (args) => admin.rpc("manage_round_item", args),
-    // AID-228: shared durable per-staff quota (migration 20261220000200).
+    // AID-228: shared durable per-staff quota (migration 20261220000500).
     rateLimit: durableMutationLimit((fn, args) => admin.rpc(fn, args), "manage_round"),
   }),
 );

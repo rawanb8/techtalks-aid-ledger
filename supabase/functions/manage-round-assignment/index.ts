@@ -19,7 +19,7 @@ Deno.serve(
     verifyUser: (token) => admin.auth.getUser(token),
     findStaff: (id) => admin.from("users").select("role").eq("id", id).maybeSingle(),
     assign: (args) => admin.rpc("assign_round_households", args),
-    // AID-228: shared durable per-staff quota (migration 20261220000200).
+    // AID-228: shared durable per-staff quota (migration 20261220000500).
     rateLimit: durableMutationLimit((fn, args) => admin.rpc(fn, args), "assign_round"),
   }),
 );

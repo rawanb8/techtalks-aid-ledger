@@ -58,7 +58,7 @@ A real registration body is a few hundred bytes, so the caps leave ample room.
 
 ### AID-259: durable per-staff quotas
 
-Migration `20261220000200_mutation_rate_limits.sql` adds
+Migration `20261220000500_mutation_rate_limits.sql` adds
 `public.consume_mutation_rate_limit(p_actor, p_operation)`. It uses the same
 design as the QR pickup limiter:
 
@@ -99,9 +99,10 @@ status change and round change on that project would be refused as unavailable.
 
 1. Run `apply-s5-rate-limits.sql` (shared separately, not committed) in the SQL
    Editor of dev, then main. It is one transaction, needs the history up to
-   `20261213000200`, accepts Rawan's `20261213000300` and `20261220000100`
-   whether applied or not, and stops without changes if the migration is
-   already there or the history is unexpected.
+   `20261213000200`, accepts Rawan's `20261213000100`, `20261213000150`,
+   `20261213000300`, `20261220000100` and `20261220000200`
+   (registration cancellation) whether applied or not, and stops without
+   changes if the migration is already there or the history is unexpected.
 2. Deploy the six functions listed above from main.
 
 ### Frontend notes
@@ -115,14 +116,14 @@ status change and round change on that project would be refused as unavailable.
 
 ## Evidence (20 December 2026)
 
-Local PostgreSQL 16 with all 17 migrations:
+Local PostgreSQL 16 with all 17 migrations on main at the time:
 
 | Check                                                            | Result                                                                                       |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | New suite `015_mutation_rate_limits`                             | 26 of 26 passed                                                                              |
 | All database suites through `scripts/sql-editor-tests.mjs`       | 824 of 824 passed (798 before this change, plus 26)                                          |
 | Two sessions × 15 `create_round` calls at the same moment        | exactly 10 allowed in total, no deadlocks                                                    |
-| Apply script: up to QR, plus Rawan's 000300, plus both           | each ends at `20261220000200`; full suite passes afterwards                                  |
+| Apply script: up to QR, plus Rawan's 000300, plus both           | each ends at `20261220000500`; full suite passes afterwards                                  |
 | Apply script: second run, missing history, unknown newer version | stops, nothing created                                                                       |
 | `npm test`                                                       | 999 passed across 48 files (including 37 new checks in `tests/unit/mutation-limits.test.ts`) |
 | `npm run lint`, `npm run typecheck`                              | passed                                                                                       |

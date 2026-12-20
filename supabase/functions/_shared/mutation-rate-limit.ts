@@ -1,6 +1,6 @@
 /**
  * AID-228: durable per-staff quotas for data-changing Edge Functions, backed by
- * public.consume_mutation_rate_limit (migration 20261220000200). The counter
+ * public.consume_mutation_rate_limit (migration 20261220000500). The counter
  * stores only the staff id, the operation name and counts. Any database error
  * or unexpected shape throws, so the calling handler answers 503 and does no work.
  */
