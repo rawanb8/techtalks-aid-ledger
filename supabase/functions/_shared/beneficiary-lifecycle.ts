@@ -10,6 +10,7 @@ export const lifecycleErrors = {
   404: "Household or status service unavailable.",
   405: "Method not allowed.",
   409: "Household status changed or cannot be updated. Check the refreshed record.",
+  429: "Too many status changes. Wait a minute and try again.",
   503: "The status update could not be confirmed. Check the current status before trying again.",
 } as const;
 
