@@ -2,7 +2,7 @@ import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
 import { isBeneficiaryStatus, type DirectoryBeneficiary } from "../../types/beneficiary";
 export type { DirectoryBeneficiary } from "../../types/beneficiary";
 
-function parseHouseholds(data: unknown): DirectoryBeneficiary[] | null {
+function parseHouseholds(data: unknown, includePhone = true): DirectoryBeneficiary[] | null {
   if (!Array.isArray(data)) return null;
   const records: DirectoryBeneficiary[] = [];
   for (const row of data) {
@@ -16,7 +16,7 @@ function parseHouseholds(data: unknown): DirectoryBeneficiary[] | null {
       !row.family_name.trim() ||
       typeof row.area !== "string" ||
       !row.area.trim() ||
-      (row.phone !== null && typeof row.phone !== "string") ||
+      (includePhone && row.phone !== null && typeof row.phone !== "string") ||
       !isBeneficiaryStatus(row.status)
     )
       return null;
@@ -24,7 +24,7 @@ function parseHouseholds(data: unknown): DirectoryBeneficiary[] | null {
       id: row.id,
       family_name: row.family_name,
       area: row.area,
-      phone: row.phone,
+      phone: includePhone ? row.phone : null,
       status: row.status,
     });
   }
@@ -34,18 +34,18 @@ function parseHouseholds(data: unknown): DirectoryBeneficiary[] | null {
 const fields = "id, family_name, area, phone, status";
 
 /** Public-key, staff-session reads only. RLS remains the authority. */
-export async function readBeneficiaries(): Promise<DirectoryBeneficiary[]> {
+export async function readBeneficiaries(includePhone = true): Promise<DirectoryBeneficiary[]> {
   const supabase = getSupabaseBrowserClient();
   const records: DirectoryBeneficiary[] = [];
   // Do not silently truncate the directory at PostgREST's default row limit.
   for (let offset = 0; ; offset += 500) {
     const { data, error } = await supabase
       .from("beneficiaries")
-      .select(fields)
+      .select(includePhone ? fields : "id, family_name, area, status")
       .order("created_at", { ascending: false })
       .order("id")
       .range(offset, offset + 499);
-    const page = parseHouseholds(data);
+    const page = parseHouseholds(data, includePhone);
     if (error || !page)
       throw new Error("Could not load beneficiaries. Please refresh and try again.");
     records.push(...page);

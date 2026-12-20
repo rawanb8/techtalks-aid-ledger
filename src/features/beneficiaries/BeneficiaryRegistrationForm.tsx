@@ -6,8 +6,10 @@ import { ArrowRight, CircleCheck, MapPin, Phone, ShieldCheck, UsersRound } from 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { LoadingState } from "../../components/ui/LoadingState";
-import type { BeneficiaryRegistrationData } from "../../types/beneficiary-registration";
-import { registerBeneficiary } from "./registration-api";
+import { Alert } from "../../components/ui/Alert";
+import { Button } from "../../components/ui/Button";
+import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
+import { useRegistrationRecovery } from "./use-registration-recovery";
 import { BeneficiaryDirectoryLink } from "./BeneficiaryDirectoryLink";
 import {
   AREA_LIMIT,
@@ -41,25 +43,63 @@ const inputIconClass =
   "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#5d6e73]";
 const nextButtonClass = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#e6694d] px-4 text-sm font-semibold text-[#221915] transition-colors hover:bg-[#f2755c] disabled:opacity-70 ${focusClass}`;
 
-type RegistrationState =
-  | { status: "idle" | "pending" }
-  | { status: "error"; message: string; outcome: "rejected" | "unknown" }
-  | { status: "saved"; data: BeneficiaryRegistrationData };
+export function BeneficiaryRegistrationForm({ userId }: { userId?: string } = {}) {
+  const [sessionUser, setSessionUser] = useState<string | null>();
+  const [recoveryRevision, setRecoveryRevision] = useState(0);
+  useEffect(() => {
+    let active = true;
+    // Navigation-cache restoration must discard stale form/QR data from the previous visit.
+    queueMicrotask(() => {
+      if (active) setRecoveryRevision((revision) => revision + 1);
+    });
+    const changed = (event: StorageEvent) => {
+      if (event.key === null || event.key === `aidledger:registration:pending:${userId}`) {
+        setRecoveryRevision((revision) => revision + 1);
+      }
+    };
+    window.addEventListener("storage", changed);
+    return () => {
+      active = false;
+      window.removeEventListener("storage", changed);
+    };
+  }, [userId]);
+  useEffect(() => {
+    try {
+      const { data } = getSupabaseBrowserClient().auth.onAuthStateChange((_event, session) => {
+        setSessionUser(session?.user.id ?? null);
+      });
+      return () => data.subscription.unsubscribe();
+    } catch {
+      queueMicrotask(() => setSessionUser(null));
+    }
+  }, []);
+  if (sessionUser === undefined) return <LoadingState />;
+  if (!userId || sessionUser !== userId)
+    return (
+      <Alert tone="warning" title="Registration session unavailable">
+        Sign in as the original staff member to recover an interrupted registration. Its recovery
+        key is kept for that account.
+      </Alert>
+    );
+  return <RegistrationForm key={`${userId}:${recoveryRevision}`} userId={userId} />;
+}
 
-export function BeneficiaryRegistrationForm() {
+function RegistrationForm({ userId }: { userId: string }) {
   const [fields, setFields] = useState(emptyFields);
   const [consentReceived, setConsentReceived] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
   const [step, setStep] = useState<0 | 1 | 2>(0);
-  const [registration, setRegistration] = useState<RegistrationState>({ status: "idle" });
-  const submissionLocked = useRef(false);
+  const recovery = useRegistrationRecovery(userId);
+  const registration = recovery.state;
+  const [cancelConfirmation, setCancelConfirmation] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const receiptRef = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
   const pending = registration.status === "pending";
-  const outcomeUnknown = registration.status === "error" && registration.outcome === "unknown";
+  const outcomeUnknown = registration.status === "unresolved";
   const receipt = registration.status === "saved" ? registration.data : null;
+  const activeStep = receipt ? 2 : step;
   const validation = showValidation ? validateRegistration(fields) : undefined;
   const errors = validation?.valid === false ? validation.errors : {};
 
@@ -122,36 +162,36 @@ export function BeneficiaryRegistrationForm() {
   }
 
   async function submitRegistration() {
-    if (submissionLocked.current) return;
-
     const result = validateRegistration(fields);
     if (!result.valid || !consentReceived) {
-      setRegistration({ status: "idle" });
       setShowValidation(true);
       setStep(0);
       return;
     }
-
-    submissionLocked.current = true;
-    setRegistration({ status: "pending" });
-    const response = await registerBeneficiary(result.payload);
-    if (response.success) {
-      setRegistration({ status: "saved", data: response.data });
-    } else {
-      // Without persisted idempotency, an unknown outcome must be reconciled before resubmitting.
-      submissionLocked.current = response.outcome === "unknown";
-      setRegistration({ status: "error", message: response.error, outcome: response.outcome });
-    }
+    await recovery.submit(result.payload);
   }
 
-  function startAnotherRegistration() {
-    submissionLocked.current = false;
+  async function startAnotherRegistration() {
+    if (!(await recovery.startAnother())) return;
     setFields(emptyFields);
     setConsentReceived(false);
     setShowValidation(false);
-    setRegistration({ status: "idle" });
     setStep(0);
   }
+
+  if (registration.status === "checking") return <LoadingState />;
+  if (registration.status === "cancelled")
+    return (
+      <Alert tone="success" title="Interrupted registration cancelled">
+        <p>
+          The server has blocked this request key from creating a household. You can start a fresh
+          registration.
+        </p>
+        <Button className="mt-3" onClick={() => void startAnotherRegistration()}>
+          Start a new registration
+        </Button>
+      </Alert>
+    );
 
   return (
     <>
@@ -164,16 +204,16 @@ export function BeneficiaryRegistrationForm() {
           {steps.map((label, index) => (
             <li
               key={label}
-              aria-current={index === step ? "step" : undefined}
+              aria-current={index === activeStep ? "step" : undefined}
               className="flex flex-col items-center gap-1.5 text-xs font-medium text-[#465b5d]"
             >
               <span
                 aria-hidden="true"
-                className={`grid size-8 place-items-center rounded-full border text-sm ${index === step ? "border-[#e6694d] bg-[#e6694d] font-bold text-[#221915]" : "border-[#8b9897] bg-[#faf5eb] text-[#285b60]"}`}
+                className={`grid size-8 place-items-center rounded-full border text-sm ${index === activeStep ? "border-[#e6694d] bg-[#e6694d] font-bold text-[#221915]" : "border-[#8b9897] bg-[#faf5eb] text-[#285b60]"}`}
               >
                 {index + 1}
               </span>
-              <span className={index === step ? "font-semibold text-[#8e3b2c]" : undefined}>
+              <span className={index === activeStep ? "font-semibold text-[#8e3b2c]" : undefined}>
                 {label}
               </span>
             </li>
@@ -193,19 +233,126 @@ export function BeneficiaryRegistrationForm() {
               tabIndex={-1}
               className="text-xl font-bold tracking-tight text-[#18292d]"
             >
-              {steps[step]}
+              {steps[activeStep]}
             </h2>
-            <p className={`mt-1 ${helpClass}`}>{stepDescriptions[step]}</p>
+            <p className={`mt-1 ${helpClass}`}>{stepDescriptions[activeStep]}</p>
           </header>
 
-          {step === 0 ? (
+          {pending && <LoadingState />}
+          {(registration.status === "blocked" || registration.status === "error") && (
+            <div className="space-y-3 px-5 py-4 sm:px-6">
+              <Alert
+                tone="warning"
+                title={
+                  registration.status === "blocked"
+                    ? "Registration storage needs attention"
+                    : "Registration needs attention"
+                }
+              >
+                {registration.message}
+              </Alert>
+              <Button variant="secondary" onClick={recovery.restore}>
+                Check recovery storage again
+              </Button>
+            </div>
+          )}
+          {registration.status === "ready" && recovery.receiptAvailable && (
+            <div className="px-5 py-3 sm:px-6">
+              <Button variant="secondary" onClick={() => void recovery.checkSaved()}>
+                View last registration receipt
+              </Button>
+            </div>
+          )}
+          {registration.status === "saved" && registration.cleanupMessage && (
+            <Alert tone="warning">{registration.cleanupMessage}</Alert>
+          )}
+          {outcomeUnknown && (
+            <div className="space-y-3 px-5 pb-5 sm:px-6">
+              <Alert tone="warning" title="Registration outcome unresolved">
+                {registration.message}
+              </Alert>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={() => void recovery.check()}>
+                  Check registration status
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    recovery.restore();
+                    setStep(0);
+                  }}
+                >
+                  Re-enter original details
+                </Button>
+                <BeneficiaryDirectoryLink search={fields.family_name}>
+                  Check beneficiaries
+                </BeneficiaryDirectoryLink>
+              </div>
+              <p className={helpClass}>
+                Resolve this request through its protected receipt or server cancellation.
+                Re-entering details reuses the original key.
+              </p>
+              {cancelConfirmation ? (
+                <div
+                  role="group"
+                  aria-label="Confirm interrupted registration cancellation"
+                  className="space-y-3 rounded-xl border border-[#e9e0d7] p-3"
+                >
+                  <p>
+                    Cancel this interrupted request? The server will return its receipt if
+                    registration already completed. Otherwise it will permanently block this key,
+                    including delayed submissions. Existing households and QR cards are preserved.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      onClick={() => {
+                        setCancelConfirmation(false);
+                        void recovery.cancel();
+                      }}
+                    >
+                      Confirm cancellation
+                    </Button>
+                    <Button variant="secondary" onClick={() => setCancelConfirmation(false)}>
+                      Keep interrupted registration
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button variant="secondary" onClick={() => setCancelConfirmation(true)}>
+                  Cancel interrupted registration
+                </Button>
+              )}
+              <details className="rounded-xl border border-[#e9e0d7] p-3 text-sm">
+                <summary className="min-h-11 cursor-pointer font-semibold">
+                  Get recovery help — original details forgotten
+                </summary>
+                <p className="mt-2">
+                  Check registration status again when connected. A committed receipt can be
+                  recovered using this reference alone.
+                </p>
+                <p className="mt-2">
+                  If you have forgotten the details, choose Cancel interrupted registration. The
+                  server will recover a committed receipt or permanently cancel the request. A
+                  connection failure keeps the key available for status lookup or another
+                  cancellation attempt. Share these references with a coordinator if the service
+                  remains unavailable.
+                </p>
+                <p className="mt-2 font-semibold">Request reference</p>
+                <code className="block break-all select-text">{registration.reference}</code>
+                <p className="mt-2 font-semibold">Staff account reference</p>
+                <code className="block break-all select-text">{userId}</code>
+              </details>
+            </div>
+          )}
+
+          {step === 0 && !receipt ? (
             <form
               ref={formRef}
               method="post"
               onSubmit={previewRegistration}
               onInvalid={() => setShowValidation(true)}
             >
-              <fieldset className="min-w-0 space-y-4 px-5 pt-4 pb-5 sm:px-6">
+              <fieldset disabled={pending} className="min-w-0 space-y-4 px-5 pt-4 pb-5 sm:px-6">
                 <legend className="sr-only">Household details</legend>
                 <div className="space-y-2 pb-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -334,15 +481,15 @@ export function BeneficiaryRegistrationForm() {
                       id="consent-description"
                       className="mt-1 block text-xs leading-relaxed text-[#455b59]"
                     >
-                      The family has agreed to their information being securely stored for aid
-                      delivery.
+                      Confirm that the family agreed to this registration for aid delivery. Use
+                      fictional household details for this demo.
                     </span>
                   </span>
                 </label>
               </fieldset>
 
               <div className="flex justify-end px-5 pb-5 sm:px-6">
-                <button type="submit" className={nextButtonClass}>
+                <button type="submit" disabled={pending} className={nextButtonClass}>
                   Preview duplicate check
                   <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
                 </button>
@@ -386,7 +533,7 @@ export function BeneficiaryRegistrationForm() {
                 </BeneficiaryDirectoryLink>
                 <button
                   type="button"
-                  onClick={startAnotherRegistration}
+                  onClick={() => void startAnotherRegistration()}
                   className={nextButtonClass}
                 >
                   Register another household
@@ -423,9 +570,8 @@ export function BeneficiaryRegistrationForm() {
               <div className="mt-4 flex flex-wrap justify-between gap-2">
                 <button
                   type="button"
-                  disabled={pending || outcomeUnknown}
+                  disabled={pending}
                   onClick={() => {
-                    setRegistration({ status: "idle" });
                     setStep(step === 2 ? 1 : 0);
                   }}
                   className={`min-h-11 rounded-lg border border-[#dedbd4] px-4 text-sm font-semibold text-[#285b60] hover:bg-[#faf5eb] disabled:opacity-70 ${focusClass}`}
@@ -434,7 +580,7 @@ export function BeneficiaryRegistrationForm() {
                 </button>
                 <button
                   type="button"
-                  disabled={pending || outcomeUnknown}
+                  disabled={pending}
                   onClick={step === 1 ? () => setStep(2) : submitRegistration}
                   className={nextButtonClass}
                 >
@@ -442,26 +588,12 @@ export function BeneficiaryRegistrationForm() {
                     ? "Continue to confirmation"
                     : pending
                       ? "Registering…"
-                      : "Register household"}
+                      : outcomeUnknown
+                        ? "Retry original registration"
+                        : "Register household"}
                   {!pending && <ArrowRight aria-hidden="true" className="size-4 shrink-0" />}
                 </button>
               </div>
-            </div>
-          )}
-
-          {pending && <LoadingState />}
-          <div role="alert">
-            {registration.status === "error" && (
-              <p className="bg-[#fff0e9] px-5 py-4 text-sm text-[#9b3425]">
-                {registration.message} Your entries are still in this form.
-              </p>
-            )}
-          </div>
-          {outcomeUnknown && (
-            <div className="px-5 pb-5 sm:px-6">
-              <BeneficiaryDirectoryLink search={fields.family_name}>
-                Check beneficiaries
-              </BeneficiaryDirectoryLink>
             </div>
           )}
         </section>

@@ -5,7 +5,13 @@ import {
   type NavItem,
   type QuickAction,
 } from "../config/navigation";
-import { ROUTES, assignmentHref, distributionHref, type AppRoute } from "../config/routes";
+import {
+  ROUTES,
+  assignmentHref,
+  distributionHref,
+  historicalPickupHref,
+  type AppRoute,
+} from "../config/routes";
 import type { UserRole } from "../types/auth";
 
 export function getNavItemsForRole(role: UserRole): NavItem[] {
@@ -56,6 +62,9 @@ export function getBreadcrumbs(pathname: string): Crumb[] {
       const detailsHref = distributionHref(roundId);
       const parent = { label: item.label, href: item.href };
       if (pathname === detailsHref) return [parent, { label: "Round details" }];
+      if (pathname === historicalPickupHref(roundId)) {
+        return [parent, { label: "Round details", href: detailsHref }, { label: "Pickup status" }];
+      }
       if (pathname === assignmentHref(roundId)) {
         return [
           parent,

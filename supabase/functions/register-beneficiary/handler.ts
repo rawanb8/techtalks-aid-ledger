@@ -22,7 +22,14 @@ interface RegistrationDependencies {
     error: { status?: number } | null;
   }>;
   findStaff(userId: string): PromiseLike<{ data: { role: string } | null; error: unknown }>;
-  recover(args: { p_actor: string; p_idempotency_key: string }): PromiseLike<{ data: unknown; error: unknown }>;
+  recover(args: {
+    p_actor: string;
+    p_idempotency_key: string;
+  }): PromiseLike<{ data: unknown; error: unknown }>;
+  cancel?(args: {
+    p_actor: string;
+    p_idempotency_key: string;
+  }): PromiseLike<{ data: unknown; error: unknown }>;
   register(args: RegistrationRpcArgs): PromiseLike<{ data: unknown; error: unknown }>;
 }
 
@@ -30,8 +37,9 @@ const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const normalizedPhonePattern = /^\+[1-9]\d{1,14}$/;
 const responseHeaders = {
   ...corsHeaders,
-  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, idempotency-key",
+  "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers":
+    "authorization, apikey, content-type, x-client-info, idempotency-key",
   "Cache-Control": "no-store",
 };
 
@@ -93,7 +101,12 @@ function parseRegistrationData(data: unknown): BeneficiaryRegistrationData | nul
   return { id, family_name, status, qr_token, possible_duplicates: warnings };
 }
 
-function respond(body: BeneficiaryRegistrationResponse, status: number) {
+function respond(
+  body:
+    | BeneficiaryRegistrationResponse
+    | { success: true; data: { status: "cancelled"; request_key: string } },
+  status: number,
+) {
   return Response.json(body, { status, headers: responseHeaders });
 }
 
@@ -111,11 +124,12 @@ export function createRegistrationHandler({
   findStaff,
   register,
   recover,
+  cancel,
 }: RegistrationDependencies) {
   return async (req: Request) => {
     if (req.method === "OPTIONS")
       return new Response(null, { status: 204, headers: responseHeaders });
-    if (req.method !== "POST" && req.method !== "GET") return failure(405, "Method not allowed");
+    if (!["POST", "GET", "DELETE"].includes(req.method)) return failure(405, "Method not allowed");
 
     const token = req.headers.get("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
     if (!token) return failure(401, "Authentication required");
@@ -134,14 +148,17 @@ export function createRegistrationHandler({
         return failure(403, "Access denied");
       }
 
-      const key = req.headers.get("Idempotency-Key");
+      const key = req.headers.get("Idempotency-Key")?.toLowerCase() ?? null;
       if (key !== null && !isUuid(key)) {
         return failure(400, "Valid Idempotency-Key UUID required");
       }
 
-      if (req.method === "GET") {
+      if (req.method === "GET" || req.method === "DELETE") {
         if (!key) return failure(400, "Valid Idempotency-Key UUID required");
-        const { data, error } = await recover({
+        if (req.method === "DELETE" && !cancel)
+          return serverFailure("Registration cancellation unavailable");
+        const operation = req.method === "DELETE" ? cancel! : recover;
+        const { data, error } = await operation({
           p_actor: userId,
           p_idempotency_key: key,
         });
@@ -150,6 +167,14 @@ export function createRegistrationHandler({
           return serverFailure("Registration recovery RPC failed");
         }
         if (data === null) return failure(404, "No committed receipt found; outcome unknown");
+        if (
+          isRecord(data) &&
+          data.status === "cancelled" &&
+          data.request_key === key &&
+          Object.keys(data).length === 2
+        ) {
+          return respond({ success: true, data: { status: "cancelled", request_key: key } }, 200);
+        }
         const registration = parseRegistrationData(data);
         if (!registration) return serverFailure("Registration recovery returned an invalid result");
         return respond({ success: true, data: registration }, 200);
@@ -176,7 +201,10 @@ export function createRegistrationHandler({
         if (isRecord(error)) {
           if (error.code === "AL400") return failure(400, "Invalid registration information");
           if (error.code === "AL403") return failure(403, "Access denied");
-          if (error.code === "AL409") return failure(409, "Idempotency key reused with different input");
+          if (error.code === "AL409")
+            return failure(409, "Idempotency key reused with different input");
+          if (error.code === "AL410")
+            return failure(409, "Registration request cancelled. Start a new registration.");
         }
         return serverFailure("Registration RPC failed");
       }
@@ -184,7 +212,10 @@ export function createRegistrationHandler({
       const registration = parseRegistrationData(data);
       if (!registration) return serverFailure("Registration RPC returned an invalid result");
 
-      return respond({ success: true, data: registration }, isRecord(data) && data.replayed === true ? 200 : 201);
+      return respond(
+        { success: true, data: registration },
+        isRecord(data) && data.replayed === true ? 200 : 201,
+      );
     } catch {
       return serverFailure("Unexpected registration error");
     }

@@ -1,19 +1,19 @@
 # QR pickup contract (API-10, R4)
 
-**Status:** Revised, decision-ready proposal for AID-178 / S3-11 and AID-171 / S3-08. Documentation only. The decisions below are recommended for team approval; no teammate sign-off, deployed API, migration or new test execution is claimed. Supersedes the original PR #19 proposal if approved. The TDD changes required by this proposal are listed in [qr-pickup-tdd-amendment.md](qr-pickup-tdd-amendment.md).
+**Current implementation note — 20 December 2026.** API-10 verification and its protected pickup-status companion are implemented in the merged AID-186 backend. This document retains their wire contract. Source baseline is main `384f68b20ab5a9f6f2cf3230e89562a5ee4a394b`. Sprint 5 adds durable registration recovery and a coordinator closed-round status screen in a working feature diff. Runtime acceptance is pending. Registration uses the separate [AID-215 contract](AID-215-registration-recovery.md). The [Sprint 5 handoff](sprint5-implementation.md) records current UI, dependencies and evidence boundaries. The original [TDD amendment](qr-pickup-tdd-amendment.md) remains historical design context. Shared PRD/TDD coordination belongs to Rawan.
 
 **Sources:** PRD R4, BR-01/02/03; TDD 2.3, 4.1–4.3, 5.1–5.2 (API-10, API-11), 6 and 8; [PR #19](https://github.com/rawanb8/techtalks-aid-ledger/pull/19); [Rama's PR #17](https://github.com/rawanb8/techtalks-aid-ledger/pull/17) (AID-168–172); [existing backend permissions](permissions.md). API-05/08 and the distribution security work are separate Sprint 3 deliverables.
 
 ## Decisions at a glance
 
-| Topic | Revised proposal |
+| Topic | Current contract |
 | --- | --- |
 | QR content | `aidledger:v1:<qr_token>`; opaque UUID only |
 | Authorization | Authenticated volunteer/coordinator with a trusted staff profile; check again in SQL |
 | Operator flow | Read-only eligibility check, explicit confirm, authoritative result |
 | API-10 | `POST /functions/v1/verify-pickup` with required boolean `confirm` |
 | Unknown outcome | Read-only `POST /functions/v1/pickup-status`; never automatically replay a write |
-| API-11 | Protected round pickup-status list; no volunteer SELECT grant on raw `pickups` |
+| API-11 | Existing authorized round membership reads and individual protected status lookup. Additional paginated pickup-status projection deferred under AID-218. Volunteer raw pickup reads remain denied. |
 | Atomicity | Lock round, household, assignment; preserve existing uniqueness constraint |
 | Repeats | 409 `ALREADY_COLLECTED` with authorized timestamp; never a second pickup |
 | Privacy | No household data on failed lookup; volunteers have active-round access only; historical reconciliation is coordinator-only |
@@ -23,9 +23,9 @@
 
 The card encodes `aidledger:v1:` followed by the household's `beneficiaries.qr_token` (random UUID). It contains no name, phone, area or round ID. The scanner validates the prefix and UUID locally and sends only the UUID in JSON. An unrelated QR code or unsupported version is rejected locally. The QR is an identifier, not authentication, authorization or proof of the holder's identity. Staff must check the household against the authorized preview before handing over aid.
 
-The generation and scanning implementations must agree on the exact prefix and canonical UUID representation. AID-168 notes that the existing registration interface displays the token as text and does not yet render a QR image. The future generator must use the agreed format; any existing bare-UUID test fixtures must be updated together. No implicit legacy format is accepted in this proposal. No token in URLs, logs, analytics, local storage, screenshots or error text; keep camera frames local. Synthetic fixtures only in tests.
+The implemented PickupQrCard generator and PickupCamera scanner use this prefix and canonical UUID representation. Registration and recovered receipts render a local QR image. Bare UUIDs and unsupported prefixes are rejected by the scanner. No token in URLs, logs, analytics, local storage, screenshots or error text; keep camera frames local. Synthetic fixtures only in tests.
 
-Use the `Html5Qrcode` client API from `html5-qrcode` 2.3.8 (identified in Rama's AID-169); `qrcode` 1.5.4 is the generation candidate identified there. Recheck the lockfile at implementation. Load the scanner in a Next.js Client Component, use trusted HTTPS, request video only, prefer the rear camera, and offer camera selection where supported. Stop/pause after a valid scan and during check/confirm, ignore repeated callbacks and stale responses after round changes, and stop/clear on cancellation/navigation. Handle denied, busy, missing or unreadable cameras with safe user-initiated recovery; never confirm automatically. Physical device readiness is unverified.
+The implementation uses the `Html5Qrcode` client API from `html5-qrcode` 2.3.8 and local generation through `qrcode` 1.5.4. Load the scanner in a Next.js Client Component, use trusted HTTPS, request video only, prefer the rear camera, and offer camera selection where supported. Stop/pause after a valid scan and during check/confirm, ignore repeated callbacks and stale responses after round changes, and stop/clear on cancellation/navigation. Handle denied, busy, missing or unreadable cameras with safe user-initiated recovery; never confirm automatically. Physical device readiness is unverified.
 
 ## 2. Authentication and authorization
 
@@ -33,8 +33,8 @@ Use the `Html5Qrcode` client API from `html5-qrcode` 2.3.8 (identified in Rama's
 | --- | --- |
 | Missing, expired or invalid session | 401 `SIGN_IN_REQUIRED`; no data or write |
 | Valid session without an authorized staff profile | 403 `FORBIDDEN`; no data or write |
-| Volunteer | Check/confirm assigned households in an active round; active-round status list and reconciliation only |
-| Coordinator | Same pickup checks and active-round write restrictions; authorized historical status and list reads for any existing round |
+| Volunteer | Check/confirm assigned households in an active round and use individual active-round reconciliation |
+| Coordinator | Same pickup checks and active-round write restrictions, plus authorized historical status and existing membership/audit reads |
 
 The Edge Function verifies the Supabase access token using the trusted auth service, obtains the caller ID from the verified session, and uses service credentials only on the server. The SQL function verifies that the caller's trusted profile role is `volunteer` or `coordinator`. Reject unknown roles and never accept `verified_by`, `picked_up_at`, staff role or household identity from the request body. `confirm` controls operation mode, not permission. The browser cannot call the privileged SQL functions or write to `pickups`. Keep the service-role credential out of client code and logs.
 
@@ -185,7 +185,7 @@ The confirmation lock order is **round → household → assignment**. The distr
 
 ## 6. Lost responses, retries and historical reconciliation
 
-A duplicate response means the household already has a pickup in this round; it does **not** prove that the current request, or even the current volunteer's latest action, recorded it. No idempotency receipt table/request ID is added in this MVP proposal. Do not label a prior pickup as success for a new attempt.
+A duplicate response means the household already has a pickup in this round; it does **not** prove that the current request, or even the current volunteer's latest action, recorded it. Pickup confirmation relies on assignment uniqueness and protected reconciliation. Registration uses separate actor-scoped idempotency receipts under AID-215. Do not label a prior pickup as success for a new attempt.
 
 A check request is read-only and can be retried after reconnection. A confirmation request with a timeout, lost response, unexpected 500/503 or uncertain transport result enters **outcome unknown**. Disable confirmation and don't automatically replay it. Keep the selected round/token in transient memory only while reconciling. Do not hand out a second package or infer failure from a timeout. Use the protected read-only operation below; if still uncertain, contact the coordinator before resuming physical distribution.
 
@@ -214,64 +214,47 @@ For an authorized active-round assignment, return HTTP 200 with one of:
 
 A coordinator may perform the same lookup for any existing round/assignment, including a closed round. A volunteer has active-round access only; return identical 404 `STATUS_UNAVAILABLE`: “Pickup status unavailable. Ask a coordinator.” for any non-active round before resolving the token or household. The coordinator can use the same protected read-only lookup to reconcile a lost confirmation response after the round closes, regardless of which staff member verified the pickup. This preserves the existing role boundary and does not grant volunteers historical access. Return only status and time, never family data, assignment ID or verifier identity. No new historical permission exception is introduced.
 
+The Sprint 5 coordinator entry is Completed/Cancelled round details → Check pickup status, at `/distributions/[roundId]/pickup-status`. It accepts a camera scan or explicitly entered complete `aidledger:v1:<uuid>` code, validates locally and sends only the UUID to this status endpoint. This historical screen exposes status lookup and user-initiated retry. It never calls verify-pickup. Live pickup verification remains camera-only and active-round-only. QR input stays transient.
+
 For any unresolved volunteer lookup (missing round/token/assignment or unauthorized history), return identical 404 `STATUS_UNAVAILABLE`; for an unresolved coordinator lookup, return generic 404 `NOT_FOUND`. A pending status means no pickup was visible at the time of the lookup, not necessarily that the household is currently eligible or that an earlier request cannot still arrive. Serialize the lookup against an in-progress confirmation with a shared assignment lock; delayed requests may still execute afterward. Never assume that pending proves the original request failed. Require a fresh eligibility check and an explicit new confirmation only when the operator/coordinator has established that a retry is appropriate; uniqueness and revalidation still apply. If completed, show “Pickup already recorded” with time, do not confirm again, and refresh assignment status. If unavailable or the network remains unreliable, retain an unknown state and escalate; do not queue offline writes.
 
 ## 7. Privacy, error handling and rate limiting
 
 - Preview includes family name and area only after confirming a valid active-round assignment and current eligibility. No phone, QR token, unrelated household data or verifier identity in responses. No name/area on unassigned or other failure outcomes. No household attributes in reconciliation or raw logs.
-- Verify the role and round scope on every operation, including reads. The current baseline allows volunteers broad beneficiary reads (`permissions.md`); this proposal does not claim to repair that existing policy. Its endpoint responses are narrower. Broader permission review remains a separate security/privacy decision.
+- Verify the role and round scope on every operation, including reads. The AID-218 synthetic-release decision excludes stored QR/internal normalized fields from ordinary household reads. Existing QR retrieval must be deliberate, coordinator-only and single-household. New-registration QR remains available to both staff roles. Database enforcement and retrieval are AID-226/AID-229 dependencies. See [permissions](permissions.md) and [Sprint 5 handoff](sprint5-implementation.md).
 - Use fixed error messages; log only non-sensitive request identifiers, timestamps, operation names and sanitized outcome classes. Do not log tokens, names, phone numbers, session tokens, entire request bodies, camera frames, or internal identifiers that are not needed for debugging. No client-facing stack traces. Disable caching of protected data.
-- Authentication and random UUIDs do not replace throttling. During implementation use a protected database-backed atomic limiter, shared across Edge instances and scoped to the authenticated staff ID. Initial **proposed, not measured** limits per fixed UTC minute: 60 combined check/confirm/status calls, including at most 20 confirm calls, and 30 list calls per staff. These limits are configurable; fixed windows allow a burst at the minute boundary, so tune using actual device/NGO testing and add tighter controls if justified. Prevent uncontrolled scanner callbacks and apply existing platform-level unauthenticated abuse controls where available.
-- A single bounded counter row per staff member holds the current UTC minute and counters. A trusted service-role-only operation atomically locks/upserts the row, resets counters when the minute changes, and admits or rejects each request; count admitted attempts even when the subsequent business operation fails. Persist the limiter decision in its own transaction before calling the business RPC. Do not store QR tokens, household fields or request bodies in this counter. The design does not require a background worker or a separate service. Review the migration and grant model in the future R4 sprint; this documentation PR does not create the table.
-- A throttled request gets 429 and `Retry-After` (whole seconds until the next window) before the business operation starts. If the limiter cannot enforce the agreed limit, return 503 without starting the operation. Do not automatically replay a confirmation after 429/503. Test limits across Edge instances, counter resets and safe errors.
+- The implemented service-role-only `consume_pickup_rate_limit` uses a private per-staff fixed UTC-minute counter, shared across Edge instances. The current migration sets 60 combined check/confirm/status requests and at most 20 confirmations per minute. The constants are in `20261213000200_qr_pickup_verification.sql`. A separate 30-list limit belongs to the deferred list design. Counter accounting commits before the business RPC and contains no QR or household fields. HTTP 429 includes `Retry-After`; the UI waits and requires a later operator action. See the [backend release record](AID-186-187-qr-pickup-release.md).
+- Missing or failed limiter admission fails closed through the existing sanitized endpoint envelope. Reconcile an uncertain confirmation through status lookup. Physical-device throughput and platform abuse controls still need environment verification.
 
 ## 8. Database permissions and API-11 read model
 
 The existing permission model uses authenticated browser SELECT with RLS and protected server writes. `pickups` currently has coordinator-only read policy; volunteers cannot SELECT its rows. Preserve that rule rather than broadening its RLS policy. PostgreSQL RLS restricts rows, not columns; granting volunteer SELECT for active-round rows would expose `verified_by` if table-level SELECT remains granted. Do not add that policy.
 
-Provide a protected projection through a new read-only Edge Function for API-11 pickup status, backed by a trusted SQL query. Keep authorized existing `/rest/v1/round_beneficiaries` reads for assignment data; combine using `assignment_id`. Coordinators retain their existing authorized pickup reads for audit/reporting, including verifier identity. Both roles get the same minimal projection through the new endpoint.
+AID-218 retains authorized `/rest/v1/round_beneficiaries` membership reads and existing protected individual verification/status reconciliation. Coordinators retain their authorized pickup reads for history and audit. The frontend treats pickup rows hidden by RLS as unavailable. Whole-round reporting comes from the implemented coordinator-only `round-report` API-12 and its canonical [reporting contract](AID-188-reporting-contract.md).
 
-`GET /functions/v1/round-pickup-status?round_id=<uuid>&limit=50&after=<uuid>`
+The additional paginated `round-pickup-status` projection is deferred. It is absent from the deployed-function requirements for this scope. This document's earlier proposed list envelope is superseded by that scope decision. No new volunteer raw pickup grant is introduced. The companion status endpoint in section 6 is the current narrow individual projection and enforces coordinator-only history.
 
-- `round_id` required UUID; `limit` optional integer 1–100, default 50; `after` optional UUID cursor from the previous page. Reject malformed values with 400. No QR tokens in URLs.
-- Volunteers: active rounds only. Coordinators: any existing round. Missing or unauthorized round: identical 404 `NOT_FOUND`. Staff role required; no guests/no-profile access.
-- Join `round_beneficiaries` to `pickups` via the unique assignment reference; scope to selected round before projecting. Order by assignment UUID ascending, filter `id > after` if provided, fetch `limit + 1`, and return the last emitted ID as `next_cursor` only if more rows exist. Empty list is 200; `next_cursor: null` at end. Pagination reflects current records, not a cross-page snapshot. Recheck authorization each page. Counts are authoritative backend facts, never calculated from a partial page.
-
-```json
-{
-  "success": true,
-  "data": {
-    "round_id": "10000000-0000-4000-8000-000000000001",
-    "items": [
-      {"assignment_id":"30000000-0000-4000-8000-000000000001","status":"completed","picked_up_at":"2026-12-10T09:35:00Z"},
-      {"assignment_id":"30000000-0000-4000-8000-000000000002","status":"pending","picked_up_at":null}
-    ],
-    "next_cursor": null
-  }
-}
-```
-
-No verifier identity, caller-matching flag, family details, QR token or pickup ID in the projection. Keep browser INSERT/UPDATE/DELETE on `pickups` revoked; no browser execution of privileged routines. The reconciliation endpoint is a separate narrow projection; historical reconciliation remains coordinator-only. The future migration must explicitly revoke execute from `PUBLIC`, `anon` and `authenticated` and grant only `service_role` for each privileged function. Use `SECURITY DEFINER SET search_path = ''`, schema-qualified references, trusted actor validation and a minimally privileged trusted owner. Do not add broad browser grants to make frontend work easier.
+Privileged pickup routines revoke execution from `PUBLIC`, `anon` and `authenticated` and grant only `service_role`. The merged migration uses trusted actor checks and protected SQL routines. Ordinary database privacy enforcement and controlled household QR access remain tracked under AID-226/AID-229. Read-model source is `src/features/distributions/distribution-read.ts`.
 
 ## 9. Resolution of the seven design decisions
 
-These are recommended resolutions based on both proposals, not a record of teammate agreement.
+The table records the implemented pickup scope and the historical design trail. Formal approval evidence must be checked separately. Rama's agreement on PR #19 is recorded in [AID-171](AID-171-qr-api-contract.md). Rawan's current selected synthetic-release scope is recorded in AID-218, with formal team review still pending in comment 10133.
 
-| # | Decision | Recommended resolution / owner to acknowledge |
+| # | Decision | Current behavior and coordination |
 | --- | --- | --- |
-| 1 | One vs two steps | Two steps on API-10; required `confirm` boolean and no implicit write. Rama + Yasmine agree UI and contract. |
-| 2 | QR encoding | Versioned prefix `aidledger:v1:<uuid>`; Aya acknowledges generator/registration integration, Rama scanner and fixtures, Yasmine validation. |
-| 3 | Manual entry | No manual token/name entry or offline pickup queue in MVP. Camera failures require another approved device or coordinator escalation; no claim that token possession proves identity. |
+| 1 | One vs two steps | Implemented API-10 read-only preview followed by explicit confirmation with the required `confirm` boolean and atomic server revalidation. |
+| 2 | QR encoding | Generator, scanner and backend use `aidledger:v1:<uuid>`. Local validation strips the prefix and sends only the UUID. |
+| 3 | Manual entry | Live pickup uses camera scanning and explicit confirmation. Sprint 5 permits coordinator typed prefixed codes solely for read-only closed-round status reconciliation. Offline confirmation queuing remains excluded. |
 | 4 | Round selection | Fetch authorized active rounds via API-06. Zero: empty state, no scan; one: auto-select and show name; multiple: explicit selection. Reset scanner/preview when round changes or closes. |
-| 5 | Scanner library/devices | Adopt Rama's existing `html5-qrcode` 2.3.8 candidate, subject to actual HTTPS device tests; client-only low-level API. No device compatibility claim yet. |
+| 5 | Scanner library/devices | Client-only `html5-qrcode` 2.3.8 scanner is implemented. Physical HTTPS device acceptance is pending. |
 | 6 | Lost/stolen cards | Token rotation/reissue is outside MVP. Escalate to coordinator; no unapproved manual redemption. Document future rotation without deleting historical pickups. |
-| 7 | Volunteer data | Active-round list and recovery only through protected projection. Status/time and assignment ID (list only); no verifier identity. Historical reconciliation is coordinator-only. |
+| 7 | Volunteer data | Protected individual check/recovery is active-round-only. Status/time only on recovery. Historical lookup is coordinator-only. Additional list projection is deferred under AID-218. |
 
-**Required acknowledgments before merge/implementation:** Rama (scanner/UI and typed contract), Yasmine (SQL, permissions, outcomes and throttling), Aya (QR generation format), team leader (TDD change and privacy scope). Confirm that the approved PRD/TDD versions are the ones in use; the provided TDD is v1.0 and the proposal references PRD v1.1. Update AID-171/AID-178 evidence and link the approved contract in both PRs. Do not mark the stories Done merely because this revised document exists.
+Shared PRD/TDD review, NGO real-data privacy decisions and release approval remain separately tracked. Existing backend implementation does not establish final acceptance. The Sprint 5 historical typed-code entry follows Rama's implementation request and should be included in Rawan's shared-document coordination.
 
-## 10. Implementation and acceptance tests (future R4 sprint)
+## 10. Acceptance cases and evidence boundaries
 
-Use a disposable Supabase environment with synthetic accounts/data only. The original PR #19 reports a PostgreSQL 16 reference-sketch experiment in which eight checks and two simultaneous confirmations were exercised, with one recorded pickup. The eight illustrative JSON blocks were parsed successfully and the reference TypeScript declarations passed a strict `tsc --noEmit` check. The revised SQL, HTTP operations, permission policies, device behavior and deployment have **not** been executed or verified; original experiment results do not certify the revision.
+Use a disposable synthetic environment. Historical backend results are recorded with their original revision in [AID-186/AID-187](AID-186-187-qr-pickup-release.md) and earlier sprint records. They do not establish this Sprint 5 diff's behavior or current hosted parity. Rama will execute the [Sprint 5 manual checklist](sprint5-manual-acceptance.md). No automated tests, hosted checks or physical-device runs were performed for this UI change.
 
 | Area | Required cases / pass condition |
 | --- | --- |
@@ -280,10 +263,10 @@ Use a disposable Supabase environment with synthetic accounts/data only. The ori
 | Eligibility | Unknown token/round, non-active round, unassigned household, inactive/duplicate household rejected with exact status/code and no personal fields; volunteer unassigned and unknown results identical; existing active-round pickup wins over later household-status change |
 | Confirmation | Eligible assignment creates one pickup with session caller and database time, 201 exact envelope; another round can have its own pickup |
 | Duplicate and race | Normal repeat and forced conflict fallback return identical error shape and authorized timestamp; two sessions confirming same assignment yield one 201 and one 409, exactly one row |
-| Concurrent mutation | Confirm vs completion/cancellation, household deactivation/duplicate review, assignment removal; no invalid pickup or lost history, no unresolved deadlock; verify compatible lock order with distribution operations |
+| Concurrent mutation | Confirm vs completion/cancellation and household deactivation/duplicate review; no invalid pickup or lost history; verify compatible lock order with distribution operations. Assignment removal is deferred under AID-218. |
 | Retry/recovery | Lost 201, prior pickup by same staff, pickup by another staff, delayed request, pending status, closed round, unavailable network; no automatic replay, no false current-request success, no second distribution |
 | Historical permissions | Any volunteer lookup after closure denied identically to absent history, regardless of verifier; coordinator authorized historical lookup; no historical list exposure to volunteers |
-| API-11 | Active volunteer list, coordinator historical list, missing/unauthorized round, empty/multiple pages, invalid cursor/limit; status/time correct, no verifier/token/phone; raw volunteer pickup SELECT returns no rows or denied |
+| API-11 | Authorized membership reads, coordinator history and protected individual status outcomes. Hidden volunteer pickup rows remain unavailable. Additional paginated status projection is deferred. Raw volunteer pickup SELECT returns no rows or denial. |
 | SQL grants | Guest and authenticated roles cannot execute privileged RPCs or insert/update/delete pickups; service role calls still require valid authorized actor |
 | Failure/throttle | Exact 400/401/403/404/405/409/429/500/503 envelopes; Retry-After; shared limits across instances, counter rollover and business-failure accounting; no pickup write when throttled or limiter unavailable; sanitized logs and no-store |
 | Browser/device | Explicit confirm; zero/one/multiple active rounds; round changed after preview; stale callbacks; actual Android Chrome/iOS Safari/desktop HTTPS, permissions denied/revoked, busy/no camera, low light and damaged print, navigation cleanup, keyboard/screen reader |
@@ -293,7 +276,7 @@ Use pgTAP for SQL constraints, permissions and functional outcomes; separate two
 
 ## Appendix A — reference SQL sketch (not a migration)
 
-This is a revised, unexecuted reference design. It assumes the existing table/column names, UUID uniqueness and `private.staff_role_of(uuid)` helper from the permissions design. The internal `result` strings below are not public response codes. Production migrations must be reviewed and tested in a disposable environment, including transaction semantics, exact function ownership and grants. Run all grants and definitions in one migration transaction so a privileged function is never exposed with default EXECUTE permissions.
+This historical reference sketch supplied the business routines for the merged `20261213000200_qr_pickup_verification.sql` migration. Use the actual migration and backend release record for implementation and revision-specific evidence. The internal `result` strings below are translated into the public response envelope by the Edge mapper. No SQL or transaction verification was executed for this Sprint 5 UI diff.
 
 ```sql
 BEGIN;

@@ -14,7 +14,11 @@ Deno.serve(
     verifyUser: (token) => admin.auth.getUser(token),
     findStaff: (userId) => admin.from("users").select("role").eq("id", userId).maybeSingle(),
     register: (args) =>
-      admin.rpc(args.p_idempotency_key ? "register_beneficiary_keyed" : "register_beneficiary_atomic", args),
+      admin.rpc(
+        args.p_idempotency_key ? "register_beneficiary_keyed" : "register_beneficiary_atomic",
+        args,
+      ),
     recover: (args) => admin.rpc("recover_registration_receipt", args),
+    cancel: (args) => admin.rpc("cancel_registration_request", args),
   }),
 );

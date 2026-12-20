@@ -2,7 +2,11 @@
 
 ## Deployment and compatibility
 
-Apply the forward migration 20261220000100_registration_recovery.sql after all earlier migrations, then deploy register-beneficiary. The existing four-argument atomic RPC and unkeyed POST remain available for the current registration form. Unkeyed requests retain their previous behavior and cannot guarantee recovery. AID-220 introduces stable keys and reload persistence, after which a separate coordinated change can require keys. No frontend changes are necessary for this backend rollout.
+Apply the forward migration 20261220000100_registration_recovery.sql after all earlier migrations, then deploy register-beneficiary. The existing four-argument atomic RPC and unkeyed POST remain available for legacy callers. Unkeyed requests retain their previous behavior and cannot guarantee recovery. The AID-220 Sprint 5 UI diff integrates stable actor-scoped keys, durable markers, GET lookup and unchanged-payload replay. A separate coordinated backend change can require keys for every caller. See the [current frontend handoff](sprint5-implementation.md#aid-220--aid-245--aid-247) and [unperformed manual acceptance checklist](sprint5-manual-acceptance.md). This frontend integration adds no new backend rollout or execution evidence.
+
+## AID-220 cancellation extension
+
+The forward cancellation migration and changed registration handler add authenticated DELETE reconciliation, permanent actor/key tombstones, and a GET terminal cancellation result. Use the [cancellation contract and exact deployment order](AID-220-registration-cancellation.md). A 404 remains indeterminate. The original registration receipt and error envelopes below remain valid, extended by the documented cancellation outcome. This source change has not been tested or deployed.
 
 ## AID-220 integration
 

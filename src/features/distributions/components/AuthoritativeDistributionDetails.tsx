@@ -5,7 +5,7 @@ import { ActionLink } from "../../../components/ui/ActionLink";
 import { EmptyState } from "../../../components/ui/EmptyState";
 import { LoadingState } from "../../../components/ui/LoadingState";
 import { PageHeader } from "../../../components/ui/PageHeader";
-import { reportHref, ROUTES } from "../../../config/routes";
+import { historicalPickupHref, reportHref, ROUTES } from "../../../config/routes";
 import { canAssignBeneficiaries } from "../assignment-preview";
 import { ASSIGNMENT_READ_ONLY_NOTICE, formatDistributionDate } from "../content";
 import type { DistributionReadAdapter } from "../distribution-read";
@@ -95,6 +95,11 @@ function StoredAssignments({
                 variant="secondary"
               >
                 Verify pickups
+              </ActionLink>
+            )}
+            {(round.status === "completed" || round.status === "cancelled") && (
+              <ActionLink href={historicalPickupHref(round.id)} variant="secondary">
+                Check pickup status
               </ActionLink>
             )}
           </div>

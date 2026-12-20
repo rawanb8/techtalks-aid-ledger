@@ -21,6 +21,7 @@ export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];
 
 export const distributionHref = (id: string) => `${ROUTES.distributions}/${encodeURIComponent(id)}`;
 export const assignmentHref = (id: string) => `${distributionHref(id)}/assign`;
+export const historicalPickupHref = (id: string) => `${distributionHref(id)}/pickup-status`;
 export const reportHref = (id: string) => `${ROUTES.reports}?round_id=${encodeURIComponent(id)}`;
 export const distributionStepHref = (step: "details" | "households" | "review") =>
   step === "details" ? ROUTES.newDistribution : `${ROUTES.newDistribution}?step=${step}`;

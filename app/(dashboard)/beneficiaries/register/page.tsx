@@ -28,7 +28,7 @@ function RegistrationBackdrop() {
 }
 
 export default async function RegisterBeneficiaryPage() {
-  await requireRouteAccess(ROUTES.registerHousehold);
+  const { userId } = await requireRouteAccess(ROUTES.registerHousehold);
   return (
     <div className="relative overflow-hidden bg-[radial-gradient(ellipse_at_center,#faf5eb,#f7ede4)] px-4 pt-10 pb-14 font-sans text-[#243d3e] sm:px-8 sm:pt-14 sm:pb-20">
       <RegistrationBackdrop />
@@ -41,7 +41,7 @@ export default async function RegisterBeneficiaryPage() {
             Enter the household details, preview duplicate review, and confirm the information.
           </p>
         </header>
-        <BeneficiaryRegistrationForm />
+        <BeneficiaryRegistrationForm key={userId} userId={userId} />
       </div>
     </div>
   );

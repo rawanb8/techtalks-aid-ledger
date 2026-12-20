@@ -36,14 +36,14 @@ export function BeneficiaryDirectory({ coordinatorId }: { coordinatorId?: string
     setError(false);
     setRecords([]);
     try {
-      const data = await readBeneficiaries();
+      const data = await readBeneficiaries(Boolean(coordinatorId));
       if (current === generation.current) setRecords(data);
     } catch {
       if (current === generation.current) setError(true);
     } finally {
       if (current === generation.current) setLoading(false);
     }
-  }, []);
+  }, [coordinatorId]);
 
   useEffect(() => {
     const hint = takeDirectorySearchHint();
@@ -188,15 +188,31 @@ export function BeneficiaryDirectory({ coordinatorId }: { coordinatorId?: string
                   <dt className="font-semibold">Area</dt>
                   <dd className="break-words">{record.area}</dd>
                 </div>
-                <div>
-                  <dt className="font-semibold">Phone</dt>
-                  <dd>{record.phone || "Not provided"}</dd>
-                </div>
+                {coordinatorId && (
+                  <div>
+                    <dt className="font-semibold">Phone</dt>
+                    <dd>{record.phone || "Not provided"}</dd>
+                  </div>
+                )}
                 <div>
                   <dt className="font-semibold">Beneficiary UUID</dt>
                   <dd className="break-all font-mono">{record.id}</dd>
                 </div>
               </dl>
+              {coordinatorId && (
+                <div className="mt-4 space-y-2">
+                  <Button variant="secondary" disabled aria-describedby={`qr-access-${record.id}`}>
+                    View QR card
+                  </Button>
+                  <p id={`qr-access-${record.id}`} className="text-sm text-ink-muted">
+                    Existing QR cards are currently unavailable here. Keep the original registration
+                    card. You can recover your latest saved registration receipt.
+                  </p>
+                  <ActionLink href={ROUTES.registerHousehold} variant="ghost" size="sm">
+                    Recover my registration receipt
+                  </ActionLink>
+                </div>
+              )}
               {coordinatorId && record.status !== "duplicate" && (
                 <div className="mt-4">
                   {selection === record.id ? (
