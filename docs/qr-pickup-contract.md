@@ -1,6 +1,6 @@
 # QR pickup contract (API-10, R4)
 
-**Current implementation note — 20 December 2026.** API-10 verification and its protected pickup-status companion are implemented in the merged AID-186 backend. This document retains their wire contract. Source baseline is main `384f68b20ab5a9f6f2cf3230e89562a5ee4a394b`. Sprint 5 adds durable registration recovery and a coordinator closed-round status screen in a working feature diff. Runtime acceptance is pending. Registration uses the separate [AID-215 contract](AID-215-registration-recovery.md). The [Sprint 5 handoff](sprint5-implementation.md) records current UI, dependencies and evidence boundaries. The original [TDD amendment](qr-pickup-tdd-amendment.md) remains historical design context. Shared PRD/TDD coordination belongs to Rawan.
+**Current implementation note — 20 December 2026.** API-10 verification and its protected pickup-status companion are implemented in the merged AID-186 backend. This document retains their wire contract. Source baseline is main `384f68b20ab5a9f6f2cf3230e89562a5ee4a394b`. Sprint 5 adds durable registration recovery and a coordinator closed-round status screen in a working feature diff. Current focused browser, local SQL and hosted API outcomes are recorded in [Sprint 5 final verification](sprint5-final-verification.md). Physical mobile and final hosted frontend acceptance remain pending. Registration uses the separate [AID-215 contract](AID-215-registration-recovery.md). The [Sprint 5 handoff](sprint5-implementation.md) records current UI, dependencies and evidence boundaries. The original [TDD amendment](qr-pickup-tdd-amendment.md) remains historical design context. Shared PRD/TDD coordination belongs to Rawan.
 
 **Sources:** PRD R4, BR-01/02/03; TDD 2.3, 4.1–4.3, 5.1–5.2 (API-10, API-11), 6 and 8; [PR #19](https://github.com/rawanb8/techtalks-aid-ledger/pull/19); [Rama's PR #17](https://github.com/rawanb8/techtalks-aid-ledger/pull/17) (AID-168–172); [existing backend permissions](permissions.md). API-05/08 and the distribution security work are separate Sprint 3 deliverables.
 
@@ -254,7 +254,7 @@ Shared PRD/TDD review, NGO real-data privacy decisions and release approval rema
 
 ## 10. Acceptance cases and evidence boundaries
 
-Use a disposable synthetic environment. Historical backend results are recorded with their original revision in [AID-186/AID-187](AID-186-187-qr-pickup-release.md) and earlier sprint records. They do not establish this Sprint 5 diff's behavior or current hosted parity. Rama will execute the [Sprint 5 manual checklist](sprint5-manual-acceptance.md). No automated tests, hosted checks or physical-device runs were performed for this UI change.
+Use a disposable synthetic environment. Historical backend results are recorded with their original revision in [AID-186/AID-187](AID-186-187-qr-pickup-release.md) and earlier sprint records. They do not establish this Sprint 5 diff's behavior or current hosted parity. Rama will execute the [Sprint 5 manual checklist](sprint5-manual-acceptance.md). The final verification record separates completed automated/local SQL/hosted API checks from outstanding physical-device and final frontend checks.
 
 | Area | Required cases / pass condition |
 | --- | --- |

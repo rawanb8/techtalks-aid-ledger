@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-20",
+  "project": "AidLedger-Dev",
+  "project_ref": "leizjxkcytdvoforxvfs",
+  "run": "Synthetic Sfive depogs",
+  "synthetic_household_count": 10,
+  "round_ids": [
+    "3aee8685-7dd4-4ffe-926e-5bb6b11dc65a",
+    "74df397d-fcde-4e28-ac6e-152d2da7266b"
+  ],
+  "results": [
+    "PASS existing synthetic coordinator and volunteer sessions verified",
+    "PASS cancelled key rejects delayed POST with HTTP 409",
+    "PASS hosted GET recovers original receipt and QR, unchanged POST returns 200",
+    "PASS cancellation after commit returns original household and QR",
+    "PASS six hosted pickups, read-only previews, repeated pickup rejected",
+    "PASS hosted inactive household rejection and authoritative 10/6/4 report",
+    "PASS hosted authoritative 10/0/10 report",
+    "PASS hosted closure, coordinator historical timestamp, volunteer history/report and guest denial"
+  ],
+  "cleanup": "Hosted synthetic fixtures retained for review. Cancelled request tombstones retained."
+}

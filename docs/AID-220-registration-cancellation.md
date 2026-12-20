@@ -1,8 +1,6 @@
 # AID-220 atomic registration cancellation
 
-This forward change extends the existing registration recovery contract. Implementation
-has been reviewed from source. Tests, database execution and deployment have not
-been performed for this change.
+This forward change extends the existing registration recovery contract. It was initially prepared without execution. The follow-up [final verification](sprint5-final-verification.md) records passing local transaction/concurrency checks and hosted HTTPS cancellation/recovery outcomes. This agent run performed no deployment.
 
 ## Protected operation
 
@@ -121,4 +119,4 @@ Deployment commands above are instructions for Rama and were not executed.
   unavailable migration/function, network failure and storage-cleanup failure.
   Verify authorization, preserved unresolved keys and no premature unlock.
 
-All acceptance cases above remain unperformed.
+The final verification record identifies completed local and hosted API cases. Physical/mobile and hosted frontend acceptance remain separate.

@@ -1,6 +1,6 @@
 # Sprint 5 manual acceptance and demo
 
-Prepared for Rama on 20 December 2026. Every scenario below is **not performed**.
+Prepared for Rama on 20 December 2026. The result column below tracks the original manual demo walkthrough. Current automated, local SQL and hosted API outcomes are in [final verification](sprint5-final-verification.md). Those results cover several scenarios below, with physical/device and recorded-demo acceptance still outstanding.
 Rama owns execution, screenshots, the physical device run and the demo recording.
 Record the application commit, frontend URL, Supabase project, migration versions,
 function versions, browser/device, actor role, observed result and sanitized evidence.
@@ -15,10 +15,7 @@ Use fictional households and approved synthetic staff accounts throughout.
   configuration and `ALLOWED_ORIGINS`. Enable `AIDLEDGER_QR_PICKUP_ENABLED=1`
   for the approved pickup environment. Registration storage and Web Locks need
   a current browser with secure-context browser APIs and site storage enabled.
-- The reported `manage-distribution-round` HTTP 404 `NOT_FOUND` is a deployment
-  blocker. An attempted closure leaves the round Active. Have the release owner
-  restore function/migration parity before closed-round acceptance. Keep the
-  application's status authoritative. Avoid direct database status changes.
+- The earlier `manage-distribution-round` HTTP 404 report is historical. The current Dev function is active and the hosted API run completed a round successfully. Verify the target frontend and project revision before manual acceptance. Keep status changes on the protected API.
 - Existing-household QR retrieval depends on AID-226/AID-229. Its directory
   action currently explains unavailability. Complete that acceptance scenario
   after the protected retrieval contract and implementation are integrated.

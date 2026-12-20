@@ -96,7 +96,7 @@ storage. Live verification keeps the separate active-round preview/confirm flow.
 
 Both staff roles receive the original registration QR. Coordinator directory
 cards identify that existing-card retrieval is unavailable and link to recovery
-of the actor's latest saved receipt. Arbitrary existing-card retrieval awaits
+of the actor's latest saved receipt. The receipt-recovery entry is available to both staff roles from the directory header. Arbitrary existing-card retrieval awaits
 the protected single-household service in AID-226/AID-229. The existing consent
 checkbox remains a required staff attestation in the form. Server consent
 evidence and real-data notice/retention await the agreed policy and API. The
@@ -148,16 +148,10 @@ node scripts/sql-editor-tests.mjs --out build/aidledger-db-tests.sql
   `Idempotency-Key` header and GET CORS support when deploying that function.
   `BENEFICIARY_LIFECYCLE_ORIGINS` can override lifecycle origins as documented
   by its entrypoint. Service credentials belong only in Edge configuration.
-- Rama reports `manage-distribution-round` returning HTTP 404 `NOT_FOUND` on the
-  configured project. A failed completion leaves the round Active. Resolve the
-  missing-function rollout under release parity before lifecycle/history
-  acceptance. The Sprint 5 UI work includes no hosted deployment or database
-  status workaround.
+- The earlier missing `manage-distribution-round` report is historical. Current Dev inspection and hosted API acceptance verified activation/completion. Review the target environment's migration/function parity before deployment. [Current evidence](docs/sprint5-final-verification.md)
 - Follow the [Sprint 5 manual acceptance checklist](docs/sprint5-manual-acceptance.md)
   for registration, recovery, roles, R5 fixtures and physical mobile/demo work.
-  This Sprint 5 change has source-review evidence only. Automated tests, builds
-  and hosted/manual tests were left for Rama. Earlier loopback fixtures and
-  historical test results do not verify the current diff.
+  Focused browser/unit checks, local SQL concurrency and hosted synthetic API results are recorded in [Sprint 5 final verification](docs/sprint5-final-verification.md). Physical mobile, final hosted frontend revision and the demo recording remain outstanding.
 
 ## Project records
 

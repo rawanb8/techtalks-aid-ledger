@@ -6,7 +6,7 @@ Apply the forward migration 20261220000100_registration_recovery.sql after all e
 
 ## AID-220 cancellation extension
 
-The forward cancellation migration and changed registration handler add authenticated DELETE reconciliation, permanent actor/key tombstones, and a GET terminal cancellation result. Use the [cancellation contract and exact deployment order](AID-220-registration-cancellation.md). A 404 remains indeterminate. The original registration receipt and error envelopes below remain valid, extended by the documented cancellation outcome. This source change has not been tested or deployed.
+The forward cancellation migration and changed registration handler add authenticated DELETE reconciliation, permanent actor/key tombstones, and a GET terminal cancellation result. Use the [cancellation contract and exact deployment order](AID-220-registration-cancellation.md). A 404 remains indeterminate. The original registration receipt and error envelopes below remain valid, extended by the documented cancellation outcome. Current execution evidence is in [Sprint 5 final verification](sprint5-final-verification.md). This follow-up run performed no deployment.
 
 ## AID-220 integration
 

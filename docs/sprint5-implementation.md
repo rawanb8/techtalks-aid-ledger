@@ -1,12 +1,10 @@
 # Sprint 5 UI implementation handoff
 
-20 December 2026. Rama's AID-220–224 work is based on fetched `main`
-`384f68b20ab5a9f6f2cf3230e89562a5ee4a394b`, on branch
-`feature/AID-220-224-sprint5-ui`. The deliverable is the uncommitted working diff
-against that base. A final implementation commit/PR and deployed revision remain
-to be recorded after review. Source inspection and diff review are the evidence
-for this change. Automated tests, Playwright, builds, hosted checks and physical
-testing were intentionally left to Rama. Acceptance remains unverified.
+Initial Sprint 5 UI implementation was committed as `d7cbca8` on
+`feature/AID-220-224-sprint5-ui`, based on main `384f68b`. The follow-up
+source fixes, current verification, hosted API results and remaining AID-222
+contract dependency are recorded in [final verification](sprint5-final-verification.md).
+Earlier source-only notes below describe the original preparation stage.
 
 ## AID-220 / AID-245 / AID-247
 
