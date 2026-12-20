@@ -88,7 +88,7 @@ const assignmentProjection =
   "id,round_id,beneficiary_id,assigned_at,beneficiary:beneficiaries(id,family_name,area,status),pickup:pickups(id,picked_up_at)";
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-async function getVerifiedStaffRole(
+export async function getVerifiedStaffRole(
   client: ReturnType<typeof getSupabaseBrowserClient>,
   signal?: AbortSignal,
 ): Promise<"coordinator" | "volunteer" | null> {

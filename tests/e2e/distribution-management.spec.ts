@@ -554,13 +554,14 @@ test("authoritative list shows a loading state and retries a failed request", as
 });
 
 test("invalid and missing stored IDs return to the authoritative list", async ({ page }) => {
+  const details = page.getByRole("region", { name: "Distribution details" });
   for (const [id, message] of [
     ["demo-round-2", "This distribution link is invalid."],
     ["40000000-0000-4000-8000-000000000099", "Round not available"],
   ]) {
     await page.goto(distributionHref(id));
-    await expect(page.getByText(message, { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+    await expect(details.getByText(message, { exact: true })).toBeVisible();
+    await expect(details.getByRole("button", { name: "Try again" })).toHaveCount(0);
     await page.getByRole("link", { name: "Back to distributions" }).click();
     await expect(page.getByRole("link", { name: storedRoundName })).toBeVisible();
   }
