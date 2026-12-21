@@ -15,12 +15,19 @@ import { changeHouseholdStatus } from "./lifecycle-api";
 import { refreshDistributionReads } from "../distributions/distribution-invalidation";
 import { takeDirectorySearchHint } from "./BeneficiaryDirectoryLink";
 import { readBeneficiaries, searchBeneficiaries, type DirectoryBeneficiary } from "./directory-api";
+import { householdQrErrors, retrieveHouseholdQr } from "./household-qr-api";
+import { PickupQrCard } from "../pickups/PickupQrCard";
 
 export function BeneficiaryDirectory({ coordinatorId }: { coordinatorId?: string } = {}) {
   const [selection, setSelection] = useState<string>();
   const [statusBusy, setStatusBusy] = useState(false);
   const statusLock = useRef(false);
   const [statusNotice, setStatusNotice] = useState<{ success: boolean; text: string }>();
+  const [qrCard, setQrCard] = useState<{ id: string; token: string }>();
+  const [qrBusy, setQrBusy] = useState(false);
+  const [qrLoadingId, setQrLoadingId] = useState<string>();
+  const [qrError, setQrError] = useState<{ id: string; message: string }>();
+  const qrGeneration = useRef(0);
   const [records, setRecords] = useState<DirectoryBeneficiary[]>([]);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -32,6 +39,11 @@ export function BeneficiaryDirectory({ coordinatorId }: { coordinatorId?: string
   }, []);
   const refresh = useCallback(async () => {
     const current = ++generation.current;
+    qrGeneration.current++;
+    setQrCard(undefined);
+    setQrError(undefined);
+    setQrBusy(false);
+    setQrLoadingId(undefined);
     setLoading(true);
     setError(false);
     setRecords([]);
@@ -81,6 +93,28 @@ export function BeneficiaryDirectory({ coordinatorId }: { coordinatorId?: string
       setStatusBusy(false);
       statusLock.current = false;
     }
+  }
+
+  async function viewQr(id: string) {
+    if (!coordinatorId || qrBusy) return;
+    const current = ++qrGeneration.current;
+    setQrCard(undefined);
+    setQrError(undefined);
+    setQrBusy(true);
+    setQrLoadingId(id);
+    const result = await retrieveHouseholdQr(coordinatorId, id);
+    if (current !== qrGeneration.current) return;
+    setQrBusy(false);
+    setQrLoadingId(undefined);
+    if (result.kind === "card") setQrCard({ id, token: result.card.qrToken });
+    else
+      setQrError({
+        id,
+        message:
+          result.kind === "rejected"
+            ? householdQrErrors[result.code][1]
+            : "Could not confirm QR card access. Try again later.",
+      });
   }
 
   const matches = searchBeneficiaries(records, search).filter(
@@ -206,13 +240,15 @@ export function BeneficiaryDirectory({ coordinatorId }: { coordinatorId?: string
               </dl>
               {coordinatorId && (
                 <div className="mt-4 space-y-2">
-                  <Button variant="secondary" disabled aria-describedby={`qr-access-${record.id}`}>
-                    View QR card
+                  <Button
+                    variant="secondary"
+                    disabled={qrBusy}
+                    onClick={() => void viewQr(record.id)}
+                  >
+                    {qrLoadingId === record.id ? "Loading QR card..." : "View QR card"}
                   </Button>
-                  <p id={`qr-access-${record.id}`} className="text-sm text-ink-muted">
-                    Existing QR cards are currently unavailable here. Keep the original registration
-                    card. You can recover your latest saved registration receipt.
-                  </p>
+                  {qrCard?.id === record.id && <PickupQrCard token={qrCard.token} />}
+                  {qrError?.id === record.id && <p role="alert">{qrError.message}</p>}
                 </div>
               )}
               {coordinatorId && record.status !== "duplicate" && (
