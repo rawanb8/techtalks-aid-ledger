@@ -122,14 +122,6 @@ describe("authorized beneficiary directory read model", () => {
 });
 
 describe("beneficiary directory UI", () => {
-  it("omits phone and QR controls without coordinator access", async () => {
-    render(<BeneficiaryDirectory />);
-    expect(await screen.findByText("Synthetic Cedar")).toBeVisible();
-    expect(mocks.select).toHaveBeenCalledWith("id, family_name, area, status");
-    expect(screen.queryByText("Phone")).toBeNull();
-    expect(screen.queryByText("+96170123456")).toBeNull();
-    expect(screen.queryByRole("button", { name: "View QR card" })).toBeNull();
-  });
   it("shows loading, optional phones and all statuses, and searches without requests or URLs", async () => {
     let resolve!: (value: unknown) => void;
     mocks.range.mockReturnValueOnce(
@@ -137,7 +129,7 @@ describe("beneficiary directory UI", () => {
         resolve = done;
       }),
     );
-    render(<BeneficiaryDirectory coordinatorId="10000000-0000-4000-8000-000000000001" />);
+    render(<BeneficiaryDirectory coordinatorId="aaaaaaaa-0000-4000-8000-000000000004" />);
     expect(screen.getByText("Loading...")).toBeVisible();
     await act(async () => {
       resolve({ data: records, error: null });
@@ -156,6 +148,16 @@ describe("beneficiary directory UI", () => {
     fireEvent.change(search, { target: { value: "missing" } });
     expect(screen.getByText("No matching beneficiaries")).toBeVisible();
     expect(mocks.range).toHaveBeenCalledOnce();
+  });
+  it("hides phone information without a coordinator ID", async () => {
+    render(<BeneficiaryDirectory />);
+    expect(await screen.findByText("Synthetic Cedar")).toBeVisible();
+    expect(mocks.select).toHaveBeenCalledWith("id, family_name, area, status");
+    expect(screen.getByText("Synthetic Elm")).toBeVisible();
+    expect(screen.queryByText("Phone", { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText("Not provided")).not.toBeInTheDocument();
+    expect(screen.queryByText("+96170123456")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View QR card" })).not.toBeInTheDocument();
   });
   it("shows empty and failed states and offers a manual refresh", async () => {
     mocks.range.mockResolvedValueOnce({ data: [], error: null });
