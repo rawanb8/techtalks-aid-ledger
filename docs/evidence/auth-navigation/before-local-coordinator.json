@@ -1,0 +1,131 @@
+{
+  "mode": "next start",
+  "upstreamDelayMs": 0,
+  "samples": [
+    {
+      "workflow": "/dashboard",
+      "ms": 93.56769999999983,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 77.11759999999981,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 53.428499999999985,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 41.0954999999999,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 54.12350000000015,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/reports",
+      "ms": 34.61370000000011,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 2
+      }
+    },
+    {
+      "workflow": "/reports",
+      "ms": 43.31640000000016,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 2
+      }
+    },
+    {
+      "workflow": "/reports",
+      "ms": 43.94410000000016,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 2
+      }
+    },
+    {
+      "workflow": "/reports",
+      "ms": 41.1869999999999,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 2
+      }
+    },
+    {
+      "workflow": "/reports",
+      "ms": 47.864500000000135,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 2
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 592.3626000000004,
+      "requests": {
+        "GET /rest/v1/users": 12,
+        "GET /auth/v1/user": 14,
+        "GET /rest/v1/distribution_rounds": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 609.5141000000003,
+      "requests": {
+        "GET /rest/v1/users": 11,
+        "GET /auth/v1/user": 14,
+        "GET /rest/v1/distribution_rounds": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 261.41150000000016,
+      "requests": {
+        "GET /auth/v1/user": 12,
+        "GET /rest/v1/users": 7,
+        "GET /rest/v1/distribution_rounds": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 353.1703000000007,
+      "requests": {
+        "GET /auth/v1/user": 15,
+        "GET /rest/v1/users": 9,
+        "GET /rest/v1/distribution_rounds": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 619.9179999999997,
+      "requests": {
+        "GET /auth/v1/user": 16,
+        "GET /rest/v1/users": 10,
+        "GET /rest/v1/distribution_rounds": 1
+      }
+    }
+  ]
+}

@@ -17,7 +17,7 @@ import {
   type AidItemSnapshot,
   type AidItemWriteResult,
 } from "../aid-items";
-import { refreshDistributionReads } from "../distribution-invalidation";
+import { refreshAidItemReads, refreshDistributionReads } from "../distribution-invalidation";
 import { useDistributionRead } from "../use-distribution-reads";
 import { DistributionReadFailure } from "./DistributionReadFailure";
 
@@ -36,7 +36,7 @@ export function RoundItems({
     },
     [adapter, roundId],
   );
-  const result = useDistributionRead(adapter, load);
+  const result = useDistributionRead(adapter, load, "items");
   return (
     <section className="mt-8 space-y-4" aria-label="Aid items">
       <h2 className="text-lg font-semibold">Aid items</h2>
@@ -68,8 +68,9 @@ function StoredItems({ snapshot: { round, items } }: { snapshot: AidItemSnapshot
     setBusy(true);
     const result = await mutateAidItem(input);
     if (result.outcome === "confirmed") {
-      // Only stored reads update the list, round status, assignments and pickup totals.
-      refreshDistributionReads();
+      // An item mutation affects only this snapshot, which also rechecks round status.
+      // Preserve the mounted assignment list and its already verified totals.
+      refreshAidItemReads();
       return;
     }
     setFailure(result);

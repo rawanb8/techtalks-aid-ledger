@@ -20,8 +20,8 @@ export async function transitionRound(
   } as const;
   try {
     const client = getSupabaseBrowserClient();
-    const auth = await client.auth.getUser();
-    if (auth.error || !auth.data.user) return "rejected";
+    const auth = await client.auth.getSession();
+    if (auth.error || !auth.data.session?.access_token) return "rejected";
     const result = await client.functions.invoke("manage-distribution-round", {
       body: input,
       timeout: 15_000,

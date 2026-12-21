@@ -7,7 +7,12 @@ import {
   useDistributionDetails,
   useDistributions,
   useRoundBeneficiaries,
+  useDistributionRead,
 } from "../../src/features/distributions/use-distribution-reads";
+import {
+  refreshAidItemReads,
+  refreshDistributionReads,
+} from "../../src/features/distributions/distribution-invalidation";
 
 const round: DistributionRound = {
   id: "10000000-0000-4000-8000-000000000001",
@@ -36,6 +41,27 @@ function setup(authenticated = true) {
 }
 
 describe("distribution read hooks", () => {
+  it("refreshes item snapshots without refetching or hiding unrelated round data", async () => {
+    const { adapter } = setup();
+    adapter.list.mockResolvedValue(page(round));
+    const loadItems = vi.fn(async () => ({ status: "success" as const, data: ["Rice"] }));
+    const { result } = renderHook(() => ({
+      rounds: useDistributions({}, adapter),
+      items: useDistributionRead(adapter, loadItems, "items"),
+    }));
+    await waitFor(() => expect(result.current.items.status).toBe("success"));
+    await waitFor(() => expect(result.current.rounds.status).toBe("success"));
+    act(() => refreshAidItemReads());
+    expect(result.current.rounds.status).toBe("success");
+    await waitFor(() => expect(loadItems).toHaveBeenCalledTimes(2));
+    expect(adapter.list).toHaveBeenCalledTimes(1);
+    act(() => refreshDistributionReads());
+    await waitFor(() => expect(adapter.list).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(loadItems).toHaveBeenCalledTimes(3));
+    act(() => adapter.subscribeToSession.mock.calls.forEach(([notify]) => notify(false)));
+    expect(result.current.items.status).toBe("error");
+    expect(result.current.rounds.status).toBe("error");
+  });
   it("shows an explicit empty page and refreshes through the same adapter", async () => {
     const { adapter } = setup();
     adapter.list.mockResolvedValueOnce(empty).mockResolvedValueOnce(page(round));

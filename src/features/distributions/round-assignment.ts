@@ -32,8 +32,9 @@ export function createRoundAssignmentTransport(getClient = getSupabaseBrowserCli
     if (!input) return { status: "rejected", code: "INVALID_INPUT" };
     try {
       const client = getClient();
-      const auth = await client.auth.getUser();
-      if (auth.error || !auth.data.user) return { status: "rejected", code: "SIGN_IN_REQUIRED" };
+      const auth = await client.auth.getSession();
+      if (auth.error || !auth.data.session?.access_token)
+        return { status: "rejected", code: "SIGN_IN_REQUIRED" };
       const result = await client.functions.invoke("manage-round-assignment", { body: input });
       let data: unknown = result.data;
       let status = result.response?.status;

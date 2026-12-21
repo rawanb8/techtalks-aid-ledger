@@ -1,0 +1,91 @@
+{
+  "mode": "next start",
+  "upstreamDelayMs": 0,
+  "samples": [
+    {
+      "workflow": "/dashboard",
+      "ms": 37.83850000000007,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 38.425500000000056,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 34.503600000000006,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 48.58349999999996,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 73.73329999999987,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 439.6701000000003,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 240.95340000000033,
+      "requests": {
+        "GET /auth/v1/user": 9,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 394.5045,
+      "requests": {
+        "GET /auth/v1/user": 8,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 283.6196,
+      "requests": {
+        "GET /auth/v1/user": 8,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 379.6243000000004,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    }
+  ]
+}

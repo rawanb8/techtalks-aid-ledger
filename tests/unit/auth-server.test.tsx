@@ -14,6 +14,7 @@ import VerifyPage from "../../app/(dashboard)/verify/page";
 import ReportsPage from "../../app/(dashboard)/reports/page";
 import { ROUTES, assignmentHref, distributionHref } from "../../src/config/routes";
 import { requireRouteAccess, requireStaff } from "../../src/lib/auth/server";
+import { createStaffHandoff, STAFF_HANDOFF_HEADER } from "../../src/lib/auth/request-handoff";
 
 const mocks = vi.hoisted(() => ({
   connection: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   getAll: vi.fn(() => [{ name: "session", value: "test-session" }]),
   loadRoundReport: vi.fn(async () => ({ status: "unavailable" })),
+  requestHeaders: vi.fn(() => new Headers()),
 }));
 
 vi.mock("../../src/features/reporting/report-source", () => ({
@@ -44,7 +46,10 @@ vi.mock("../../src/lib/supabase/browser", () => ({
 vi.mock("../../src/lib/supabase/config", () => ({
   getSupabasePublicConfig: () => ({ url: "https://example.supabase.co", publicKey: "test-key" }),
 }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: mocks.getAll }) }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ getAll: mocks.getAll }),
+  headers: mocks.requestHeaders,
+}));
 vi.mock("next/server", () => ({ connection: mocks.connection }));
 vi.mock("next/navigation", () => ({
   usePathname: () => ROUTES.registerHousehold,
@@ -65,6 +70,8 @@ function setProfile(role: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("AIDLEDGER_STAFF_HANDOFF_SECRET", undefined);
+  mocks.requestHeaders.mockReturnValue(new Headers());
   vi.stubGlobal(
     "matchMedia",
     vi.fn(() => ({
@@ -93,9 +100,81 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("trusted staff sessions", () => {
+  it.each(["coordinator", "volunteer"] as const)(
+    "reads the current %s profile once for a verified identity",
+    async (role) => {
+      vi.stubEnv("AIDLEDGER_STAFF_HANDOFF_SECRET", "e".repeat(43));
+      setProfile(role);
+      const value = createStaffHandoff(
+        { userId: "staff-id", user: { email: "verified@example.test" } },
+        mocks.getAll(),
+      )!;
+      mocks.requestHeaders.mockReturnValue(new Headers({ [STAFF_HANDOFF_HEADER]: value }));
+      expect(await requireStaff()).toEqual({
+        userId: "staff-id",
+        role,
+        user: { name: "Layla Haddad", email: "verified@example.test" },
+      });
+      expect(mocks.getUser).not.toHaveBeenCalled();
+      expect(mocks.single).toHaveBeenCalledOnce();
+      expect(mocks.eq).toHaveBeenCalledWith("id", "staff-id");
+    },
+  );
+  it("does not accept a verified identity without a matching authorized database profile", async () => {
+    vi.stubEnv("AIDLEDGER_STAFF_HANDOFF_SECRET", "e".repeat(43));
+    const value = createStaffHandoff({ userId: "staff-id", user: {} }, mocks.getAll())!;
+    mocks.requestHeaders.mockReturnValue(new Headers({ [STAFF_HANDOFF_HEADER]: value }));
+    mocks.single.mockResolvedValue({
+      data: { id: "another-user", role: "coordinator", full_name: "Other" },
+      error: null,
+    });
+    await expect(requireStaff()).rejects.toThrow("REDIRECT:/login");
+    expect(mocks.getUser).not.toHaveBeenCalled();
+    expect(mocks.single).toHaveBeenCalledOnce();
+  });
+  it("reuses a signed proxy verification only for the matching request cookies", async () => {
+    vi.stubEnv("AIDLEDGER_STAFF_HANDOFF_SECRET", "e".repeat(43));
+    const staff = {
+      userId: "staff-id",
+      role: "volunteer" as const,
+      user: { name: "Verified volunteer" },
+    };
+    const value = createStaffHandoff(staff, mocks.getAll())!;
+    mocks.requestHeaders.mockReturnValue(new Headers({ [STAFF_HANDOFF_HEADER]: value }));
+    expect(await requireStaff()).toEqual(staff);
+    expect(mocks.getUser).not.toHaveBeenCalled();
+    expect(mocks.from).not.toHaveBeenCalled();
+    mocks.getAll.mockReturnValueOnce([{ name: "session", value: "different-session" }]);
+    expect(await requireStaff()).toMatchObject({
+      role: "volunteer",
+      user: { name: "Layla Haddad" },
+    });
+    expect(mocks.getUser).toHaveBeenCalledOnce();
+  });
+  it("cannot bypass fresh verification with a forged handoff", async () => {
+    vi.stubEnv("AIDLEDGER_STAFF_HANDOFF_SECRET", "e".repeat(43));
+    mocks.requestHeaders.mockReturnValue(
+      new Headers({ [STAFF_HANDOFF_HEADER]: "forged.coordinator" }),
+    );
+    mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    await expect(requireStaff()).rejects.toThrow("REDIRECT:/login");
+    expect(mocks.getUser).toHaveBeenCalledOnce();
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+  it("retains actual page permissions when the verified request belongs to a volunteer", async () => {
+    vi.stubEnv("AIDLEDGER_STAFF_HANDOFF_SECRET", "e".repeat(43));
+    const value = createStaffHandoff(
+      { userId: "staff-id", role: "volunteer", user: { name: "Volunteer" } },
+      mocks.getAll(),
+    )!;
+    mocks.requestHeaders.mockReturnValue(new Headers({ [STAFF_HANDOFF_HEADER]: value }));
+    await expect(requireRouteAccess(ROUTES.reports)).rejects.toThrow("REDIRECT:/dashboard");
+    expect(mocks.getUser).not.toHaveBeenCalled();
+  });
   it("waits for a real request before creating the Supabase client", async () => {
     let resumeRequest!: () => void;
     mocks.connection.mockReturnValueOnce(new Promise<void>((resolve) => (resumeRequest = resolve)));

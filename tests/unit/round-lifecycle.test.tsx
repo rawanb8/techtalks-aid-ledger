@@ -11,7 +11,7 @@ import type { DistributionRound } from "../../src/features/distributions/types";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), invoke: vi.fn() }));
 vi.mock("../../src/lib/supabase/browser", () => ({
   getSupabaseBrowserClient: () => ({
-    auth: { getUser: mocks.user },
+    auth: { getSession: mocks.user },
     functions: { invoke: mocks.invoke },
   }),
 }));
@@ -59,7 +59,7 @@ const cases = [
 ] as const;
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.user.mockResolvedValue({ data: { user: { id: "coordinator" } }, error: null });
+  mocks.user.mockResolvedValue({ data: { session: { access_token: "synthetic" } }, error: null });
 });
 afterEach(cleanup);
 
@@ -171,7 +171,7 @@ describe.each(cases)("%s to %s", (source, target, action, confirm) => {
     expect(await transitionRound(round.id, target)).toBe("unknown");
     mocks.invoke.mockResolvedValueOnce({ error: { context: new Response(null, { status: 403 }) } });
     expect(await transitionRound(round.id, target)).toBe("rejected");
-    mocks.user.mockResolvedValueOnce({ data: { user: null }, error: null });
+    mocks.user.mockResolvedValueOnce({ data: { session: null }, error: null });
     expect(await transitionRound(round.id, target)).toBe("rejected");
     expect(mocks.invoke).toHaveBeenCalledTimes(5);
   });

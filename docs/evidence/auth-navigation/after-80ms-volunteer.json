@@ -1,0 +1,91 @@
+{
+  "mode": "next start",
+  "upstreamDelayMs": 80,
+  "samples": [
+    {
+      "workflow": "/dashboard",
+      "ms": 236.10029999999983,
+      "requests": {
+        "GET /auth/v1/user": 1,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 247.8185000000003,
+      "requests": {
+        "GET /auth/v1/user": 1,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 237.36879999999974,
+      "requests": {
+        "GET /auth/v1/user": 1,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 221.7248999999997,
+      "requests": {
+        "GET /auth/v1/user": 1,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 239.07870000000003,
+      "requests": {
+        "GET /auth/v1/user": 1,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 662.0250999999998,
+      "requests": {
+        "GET /auth/v1/user": 7,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 618.2631000000001,
+      "requests": {
+        "GET /auth/v1/user": 4,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 633.6303999999991,
+      "requests": {
+        "GET /auth/v1/user": 7,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 706.4170000000013,
+      "requests": {
+        "GET /auth/v1/user": 7,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 611.0397999999986,
+      "requests": {
+        "GET /auth/v1/user": 4,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    }
+  ]
+}

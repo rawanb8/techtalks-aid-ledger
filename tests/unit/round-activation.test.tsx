@@ -7,7 +7,7 @@ import { subscribeDistributionRefresh } from "../../src/features/distributions/d
 const mocks = vi.hoisted(() => ({ user: vi.fn(), invoke: vi.fn() }));
 vi.mock("../../src/lib/supabase/browser", () => ({
   getSupabaseBrowserClient: () => ({
-    auth: { getUser: mocks.user },
+    auth: { getSession: mocks.user },
     functions: { invoke: mocks.invoke },
   }),
 }));
@@ -20,7 +20,7 @@ const round = {
 };
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.user.mockResolvedValue({ data: { user: { id: "staff" } }, error: null });
+  mocks.user.mockResolvedValue({ data: { session: { access_token: "synthetic" } }, error: null });
   mocks.invoke.mockResolvedValue({
     data: { success: true, data: { round } },
     error: null,
@@ -39,7 +39,7 @@ it("uses the approved transition endpoint and validates the receipt", async () =
 
 it("rejects invalid identifiers and missing staff sessions before invocation", async () => {
   expect(await activateRound("invalid")).toBe("rejected");
-  mocks.user.mockResolvedValueOnce({ data: { user: null }, error: null });
+  mocks.user.mockResolvedValueOnce({ data: { session: null }, error: null });
   expect(await activateRound(id)).toBe("rejected");
   expect(mocks.invoke).not.toHaveBeenCalled();
 });

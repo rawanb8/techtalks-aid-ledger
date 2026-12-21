@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({ user: vi.fn(), invoke: vi.fn() }));
 vi.mock("../../src/lib/supabase/browser", () => ({
   getSupabaseBrowserClient: () => ({
     auth: {
-      getUser: mocks.user,
+      getSession: mocks.user,
       onAuthStateChange: (notify: (event: string, session: unknown) => void) => {
         notify("INITIAL_SESSION", { access_token: "synthetic" });
         return { data: { subscription: { unsubscribe() {} } } };
@@ -69,7 +69,7 @@ function rejected(code: string, status = 409) {
 }
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.user.mockResolvedValue({ data: { user: { id: "coordinator" } }, error: null });
+  mocks.user.mockResolvedValue({ data: { session: { access_token: "synthetic" } }, error: null });
 });
 afterEach(() => {
   cleanup();
@@ -310,7 +310,7 @@ it("integrates alongside unchanged lifecycle controls, assignments and pickup hi
   expect(within(reloadedHistory).getByText(/Collected/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Activate round" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Cancel round" })).toBeVisible();
-  expect(distributionReadAdapter.assignments).toHaveBeenCalledTimes(2);
+  expect(distributionReadAdapter.assignments).toHaveBeenCalledTimes(1);
 });
 
 it("withholds mutation controls when a confirmed receipt cannot be followed by a stored read", async () => {

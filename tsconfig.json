@@ -31,7 +31,9 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts",
     ".next/browser-tests/types/**/*.ts",
-    ".next/browser-tests/dev/types/**/*.ts"
+    ".next/browser-tests/dev/types/**/*.ts",
+    ".next/performance-tests/types/**/*.ts",
+    ".next/performance-tests/dev/types/**/*.ts"
   ],
   "exclude": ["node_modules", "supabase/functions", "supabase/tests"]
 }

@@ -8,7 +8,7 @@ import {
 const mocks = vi.hoisted(() => ({ user: vi.fn(), invoke: vi.fn() }));
 vi.mock("../../src/lib/supabase/browser", () => ({
   getSupabaseBrowserClient: () => ({
-    auth: { getUser: mocks.user },
+    auth: { getSession: mocks.user },
     functions: { invoke: mocks.invoke },
   }),
 }));
@@ -42,7 +42,7 @@ const json = (data: unknown, status = 200, count?: number) =>
   });
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.user.mockResolvedValue({ data: { user: { id: "staff" } }, error: null });
+  mocks.user.mockResolvedValue({ data: { session: { access_token: "synthetic" } }, error: null });
 });
 function reads(role = "coordinator") {
   const fetch = vi.fn<typeof globalThis.fetch>();
@@ -68,10 +68,29 @@ function reads(role = "coordinator") {
   };
 }
 describe("authorized persisted item reads", () => {
+  it("starts items while the independent round read is still pending", async () => {
+    const { adapter, fetch, signal } = reads();
+    const roundRead = Promise.withResolvers<Response>();
+    const read = fetch.getMockImplementation()!;
+    fetch.mockImplementation((...args) =>
+      new URL(String(args[0])).pathname.endsWith("/distribution_rounds")
+        ? roundRead.promise
+        : read(...args),
+    );
+    const snapshot = adapter.load(round.id, signal);
+    await vi.waitFor(() =>
+      expect(fetch.mock.calls.some(([url]) => String(url).includes("/round_items"))).toBe(true),
+    );
+    roundRead.resolve(json([round]));
+    expect(await snapshot).toEqual({ round, items: [item] });
+  });
   it("reads only selected round items with stable paging and fresh round status", async () => {
     const { adapter, fetch, signal } = reads();
     expect(await adapter.load(round.id.toUpperCase(), signal)).toEqual({ round, items: [item] });
-    const url = new URL(String(fetch.mock.calls[1][0]));
+    const call = fetch.mock.calls.find(([url]) =>
+      new URL(String(url)).pathname.endsWith("/round_items"),
+    )!;
+    const url = new URL(String(call[0]));
     expect(url.pathname).toBe("/rest/v1/round_items");
     expect(Object.fromEntries(url.searchParams)).toEqual({
       select: "id,round_id,item_name,quantity_per_family",
@@ -80,7 +99,7 @@ describe("authorized persisted item reads", () => {
       offset: "0",
       limit: "100",
     });
-    expect(new Headers(fetch.mock.calls[1][1]?.headers).get("prefer")).toContain("count=exact");
+    expect(new Headers(call[1]?.headers).get("prefer")).toContain("count=exact");
   });
   it.each(["volunteer", "unknown"])("denies %s before item disclosure", async (role) => {
     const { adapter, fetch, signal } = reads(role);
@@ -106,8 +125,8 @@ describe("authorized persisted item reads", () => {
     const { adapter, fetch, signal } = reads();
     fetch
       .mockResolvedValueOnce(json({ id: "staff", role: "coordinator" }))
-      .mockResolvedValueOnce(json([item], 200, 1))
       .mockResolvedValueOnce(json([round]))
+      .mockResolvedValueOnce(json([item], 200, 1))
       .mockResolvedValueOnce(json({ id: "staff", role: "volunteer" }));
     await expect(adapter.load(round.id, signal)).rejects.toMatchObject({ code: "forbidden" });
   });
@@ -120,10 +139,13 @@ describe("authorized persisted item reads", () => {
     }));
     fetch
       .mockResolvedValueOnce(json({ id: "staff", role: "coordinator" }))
+      .mockResolvedValueOnce(json([round]))
       .mockResolvedValueOnce(json(items, 200, 101))
       .mockResolvedValueOnce(json([item], 200, 101));
     expect((await adapter.load(round.id, signal))?.items).toHaveLength(101);
-    expect(new URL(String(fetch.mock.calls[2][0])).searchParams.get("offset")).toBe("100");
+    expect(
+      fetch.mock.calls.some(([url]) => new URL(String(url)).searchParams.get("offset") === "100"),
+    ).toBe(true);
   });
   it.each([
     json(null),
@@ -134,6 +156,7 @@ describe("authorized persisted item reads", () => {
     const { adapter, fetch, signal } = reads();
     fetch
       .mockResolvedValueOnce(json({ id: "staff", role: "coordinator" }))
+      .mockResolvedValueOnce(json([round]))
       .mockResolvedValueOnce(response);
     await expect(adapter.load(round.id, signal)).rejects.toMatchObject({ code: "request-failed" });
   });
@@ -186,7 +209,7 @@ describe("protected item writes", () => {
     expect(
       await mutateAidItem({ action: "transition", round_id: round.id, status: "active" }),
     ).toEqual({ outcome: "rejected", code: "INVALID_INPUT" });
-    mocks.user.mockResolvedValueOnce({ data: { user: null }, error: null });
+    mocks.user.mockResolvedValueOnce({ data: { session: null }, error: null });
     expect(await mutateAidItem(create)).toEqual({ outcome: "rejected", code: "SIGN_IN_REQUIRED" });
     expect(mocks.invoke).not.toHaveBeenCalled();
   });

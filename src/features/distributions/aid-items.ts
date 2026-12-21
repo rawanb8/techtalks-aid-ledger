@@ -34,50 +34,54 @@ export function createAidItemReadAdapter(getClient = getSupabaseBrowserClient): 
       const client = getClient();
       if ((await getVerifiedStaffRole(client, signal)) !== "coordinator")
         throw new DistributionReadError("forbidden");
-      const items: RoundItem[] = [];
-      let total: number | undefined;
-      // Read every page: Supabase's default row cap must not hide items or duplicates.
-      do {
-        const { data, error, count } = await client
-          .from("round_items")
-          .select("id,round_id,item_name,quantity_per_family", { count: "exact" })
-          .eq("round_id", roundId.toLowerCase())
-          .order("item_name")
-          .order("id")
-          .range(items.length, items.length + 99)
-          .abortSignal(signal);
-        signal.throwIfAborted();
-        if (
-          error ||
-          !Array.isArray(data) ||
-          count === null ||
-          !Number.isSafeInteger(count) ||
-          count < 0 ||
-          (total !== undefined && total !== count)
-        )
-          throw new DistributionReadError("request-failed");
-        total = count;
-        for (const row of data) {
+      async function readItems() {
+        const items: RoundItem[] = [];
+        let total: number | undefined;
+        // Read every page: Supabase's default row cap must not hide items or duplicates.
+        do {
+          const { data, error, count } = await client
+            .from("round_items")
+            .select("id,round_id,item_name,quantity_per_family", { count: "exact" })
+            .eq("round_id", roundId.toLowerCase())
+            .order("item_name")
+            .order("id")
+            .range(items.length, items.length + 99)
+            .abortSignal(signal);
+          signal.throwIfAborted();
           if (
-            !isRecord(row) ||
-            !isUuid(row.id) ||
-            row.round_id !== roundId.toLowerCase() ||
-            !isItemName(row.item_name) ||
-            !isItemQuantity(row.quantity_per_family) ||
-            items.some((item) => item.id === row.id)
+            error ||
+            !Array.isArray(data) ||
+            count === null ||
+            !Number.isSafeInteger(count) ||
+            count < 0 ||
+            (total !== undefined && total !== count)
           )
             throw new DistributionReadError("request-failed");
-          items.push({
-            id: row.id,
-            round_id: row.round_id,
-            item_name: row.item_name,
-            quantity_per_family: row.quantity_per_family,
-          });
-        }
-        if (items.length > total || (data.length === 0 && items.length < total))
-          throw new DistributionReadError("request-failed");
-      } while (items.length < total);
-      const round = await rounds.detail(roundId, signal);
+          total = count;
+          for (const row of data) {
+            if (
+              !isRecord(row) ||
+              !isUuid(row.id) ||
+              row.round_id !== roundId.toLowerCase() ||
+              !isItemName(row.item_name) ||
+              !isItemQuantity(row.quantity_per_family) ||
+              items.some((item) => item.id === row.id)
+            )
+              throw new DistributionReadError("request-failed");
+            items.push({
+              id: row.id,
+              round_id: row.round_id,
+              item_name: row.item_name,
+              quantity_per_family: row.quantity_per_family,
+            });
+          }
+          if (items.length > total || (data.length === 0 && items.length < total))
+            throw new DistributionReadError("request-failed");
+        } while (items.length < total);
+        return items;
+      }
+      // Independent authorized reads; keep both role checks around the snapshot.
+      const [round, items] = await Promise.all([rounds.detail(roundId, signal), readItems()]);
       if ((await getVerifiedStaffRole(client, signal)) !== "coordinator")
         throw new DistributionReadError("forbidden");
       return round ? { round, items } : null;
@@ -126,8 +130,10 @@ export async function mutateAidItem(value: unknown): Promise<AidItemWriteResult>
     return { outcome: "rejected", code: "INVALID_INPUT" };
   try {
     const client = getSupabaseBrowserClient();
-    const auth = await client.auth.getUser();
-    if (auth.error || !auth.data.user) return { outcome: "rejected", code: "SIGN_IN_REQUIRED" };
+    // The Edge Function verifies identity and role. Avoid a duplicate Auth HTTP preflight.
+    const auth = await client.auth.getSession();
+    if (auth.error || !auth.data.session?.access_token)
+      return { outcome: "rejected", code: "SIGN_IN_REQUIRED" };
     const result = await client.functions.invoke("manage-distribution-round", {
       method: "POST",
       body: input,

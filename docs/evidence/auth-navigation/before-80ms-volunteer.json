@@ -1,0 +1,91 @@
+{
+  "mode": "next start",
+  "upstreamDelayMs": 80,
+  "samples": [
+    {
+      "workflow": "/dashboard",
+      "ms": 314.20900000000006,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 313.7488000000001,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 314.2811999999999,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 345.3879000000002,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "/dashboard",
+      "ms": 305.80020000000013,
+      "requests": {
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 663.6384000000007,
+      "requests": {
+        "GET /auth/v1/user": 8,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 678.0577000000003,
+      "requests": {
+        "GET /auth/v1/user": 8,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 640.3937999999998,
+      "requests": {
+        "GET /auth/v1/user": 5,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 689.8050999999996,
+      "requests": {
+        "GET /auth/v1/user": 8,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    },
+    {
+      "workflow": "browser-navigation",
+      "ms": 593.3912,
+      "requests": {
+        "GET /auth/v1/user": 8,
+        "GET /rest/v1/users": 1,
+        "GET /rest/v1/beneficiaries": 1
+      }
+    }
+  ]
+}

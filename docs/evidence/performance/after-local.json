@@ -1,0 +1,121 @@
+{
+  "mode": "next start",
+  "upstreamDelayMs": 0,
+  "samples": [
+    {
+      "workflow": "navigate",
+      "ms": 1254.4467,
+      "requests": {
+        "GET /auth/v1/user": 30,
+        "GET /rest/v1/users": 24,
+        "GET /rest/v1/distribution_rounds": 3,
+        "GET /rest/v1/round_beneficiaries": 1,
+        "GET /rest/v1/round_items": 1,
+        "POST /rest/v1/rpc/distribution_round_stats": 1
+      }
+    },
+    {
+      "workflow": "save-item",
+      "ms": 58.421299999999974,
+      "requests": {
+        "POST /functions/v1/manage-distribution-round": 1,
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 2,
+        "GET /rest/v1/distribution_rounds": 1,
+        "GET /rest/v1/round_items": 1
+      }
+    },
+    {
+      "workflow": "navigate",
+      "ms": 937.2751000000007,
+      "requests": {
+        "GET /auth/v1/user": 26,
+        "GET /rest/v1/users": 22,
+        "GET /rest/v1/distribution_rounds": 3,
+        "GET /rest/v1/round_beneficiaries": 1,
+        "GET /rest/v1/round_items": 1,
+        "POST /rest/v1/rpc/distribution_round_stats": 1
+      }
+    },
+    {
+      "workflow": "save-item",
+      "ms": 59.093700000000354,
+      "requests": {
+        "POST /functions/v1/manage-distribution-round": 1,
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 2,
+        "GET /rest/v1/distribution_rounds": 1,
+        "GET /rest/v1/round_items": 1
+      }
+    },
+    {
+      "workflow": "navigate",
+      "ms": 528.6970999999994,
+      "requests": {
+        "GET /auth/v1/user": 25,
+        "GET /rest/v1/users": 21,
+        "GET /rest/v1/distribution_rounds": 3,
+        "GET /rest/v1/round_beneficiaries": 1,
+        "GET /rest/v1/round_items": 1,
+        "POST /rest/v1/rpc/distribution_round_stats": 1
+      }
+    },
+    {
+      "workflow": "save-item",
+      "ms": 69.29529999999977,
+      "requests": {
+        "POST /functions/v1/manage-distribution-round": 1,
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 2,
+        "GET /rest/v1/distribution_rounds": 1,
+        "GET /rest/v1/round_items": 1
+      }
+    },
+    {
+      "workflow": "navigate",
+      "ms": 1222.3784999999998,
+      "requests": {
+        "GET /auth/v1/user": 29,
+        "GET /rest/v1/users": 24,
+        "GET /rest/v1/distribution_rounds": 3,
+        "GET /rest/v1/round_beneficiaries": 1,
+        "GET /rest/v1/round_items": 1,
+        "POST /rest/v1/rpc/distribution_round_stats": 1
+      }
+    },
+    {
+      "workflow": "save-item",
+      "ms": 71.02880000000005,
+      "requests": {
+        "POST /functions/v1/manage-distribution-round": 1,
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 2,
+        "GET /rest/v1/distribution_rounds": 1,
+        "GET /rest/v1/round_items": 1
+      }
+    },
+    {
+      "workflow": "navigate",
+      "ms": 521.5012000000006,
+      "requests": {
+        "GET /rest/v1/users": 23,
+        "GET /auth/v1/user": 25,
+        "GET /rest/v1/distribution_rounds": 3,
+        "GET /rest/v1/round_beneficiaries": 1,
+        "GET /rest/v1/round_items": 1,
+        "POST /rest/v1/rpc/distribution_round_stats": 1
+      }
+    },
+    {
+      "workflow": "save-item",
+      "ms": 55.85560000000078,
+      "requests": {
+        "POST /functions/v1/manage-distribution-round": 1,
+        "GET /auth/v1/user": 2,
+        "GET /rest/v1/users": 2,
+        "GET /rest/v1/distribution_rounds": 1,
+        "GET /rest/v1/round_items": 1
+      }
+    }
+  ]
+}

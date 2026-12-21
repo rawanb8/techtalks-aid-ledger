@@ -3,7 +3,7 @@
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createWebsiteAuditFixture } from "./website-audit-fixture.mjs";
 import { createDistributionHandler } from "../../../supabase/functions/create-distribution/handler.ts";
@@ -330,7 +330,23 @@ async function serveDistributionWrite(request, response, url) {
   response.end(body);
 }
 
+const performanceRequests = new Map();
 const fixture = createServer(async (request, response) => {
+  if (process.env.AIDLEDGER_PERFORMANCE_TEST === "1") {
+    const path = new URL(request.url, "http://127.0.0.1").pathname;
+    if (path === "/__test__/performance") {
+      if (request.method === "POST") performanceRequests.clear();
+      response.setHeader("Content-Type", "application/json");
+      response.end(JSON.stringify(Object.fromEntries(performanceRequests)));
+      return;
+    }
+    if (request.method !== "OPTIONS" && !path.startsWith("/__test__/")) {
+      const key = `${request.method} ${path}`;
+      performanceRequests.set(key, (performanceRequests.get(key) ?? 0) + 1);
+      const delay = Number(process.env.AIDLEDGER_PERFORMANCE_DELAY_MS ?? 0);
+      if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
   response.setHeader("Access-Control-Allow-Origin", "http://localhost:3100");
   response.setHeader(
     "Access-Control-Allow-Headers",
@@ -426,7 +442,8 @@ const fixture = createServer(async (request, response) => {
     const round = {
       id: randomUUID(),
       name: `Assignment synthetic ${randomUUID()}`,
-      distribution_date: "2026-12-10",
+      distribution_date:
+        process.env.AIDLEDGER_PERFORMANCE_TEST === "1" ? "2027-01-01" : "2026-12-10",
       status: options.status ?? "active",
     };
     rounds.set(round.id, round);
@@ -628,19 +645,35 @@ const fixture = createServer(async (request, response) => {
 });
 fixture.listen(54329, "127.0.0.1");
 await once(fixture, "listening");
-const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--port", "3100"], {
-  stdio: "inherit",
-  windowsHide: true,
-  env: {
-    ...process.env,
-    NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54329",
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: "local-test-public-key",
-    AIDLEDGER_UI_TEST_DIST_DIR: ".next/browser-tests",
-    NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fileURLToPath(
-      new URL("./google-fonts.cjs", import.meta.url),
-    ),
+const app = spawn(
+  process.execPath,
+  [
+    "node_modules/next/dist/bin/next",
+    process.env.AIDLEDGER_PERFORMANCE_TEST === "1" ? "start" : "dev",
+    "--port",
+    "3100",
+  ],
+  {
+    stdio: "inherit",
+    windowsHide: true,
+    env: {
+      ...process.env,
+      // Ephemeral, shared only with this test server's Next process. Never a deployed key.
+      ...(process.env.AIDLEDGER_AUTH_HANDOFF_TEST === "1"
+        ? { AIDLEDGER_STAFF_HANDOFF_SECRET: randomBytes(32).toString("base64url") }
+        : {}),
+      NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54329",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "local-test-public-key",
+      AIDLEDGER_UI_TEST_DIST_DIR:
+        process.env.AIDLEDGER_PERFORMANCE_TEST === "1"
+          ? (process.env.AIDLEDGER_PERFORMANCE_DIST_DIR ?? ".next/performance-tests")
+          : ".next/browser-tests",
+      NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fileURLToPath(
+        new URL("./google-fonts.cjs", import.meta.url),
+      ),
+    },
   },
-});
+);
 function stop() {
   app.kill();
   fixture.close();

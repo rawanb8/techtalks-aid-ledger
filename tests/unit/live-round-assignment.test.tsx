@@ -75,19 +75,19 @@ it("accepts picker totals with an excluded historical membership", () => {
 
 describe("live assignment transport and candidate boundary", () => {
   function setup() {
-    const getUser = vi
+    const getSession = vi
       .fn()
-      .mockResolvedValue({ data: { user: { id: householdId(999) } }, error: null });
+      .mockResolvedValue({ data: { session: { access_token: "synthetic" } }, error: null });
     const invoke = vi.fn().mockResolvedValue({
       data: { success: true, data: receipt },
       error: null,
       response: { status: 200 },
     });
     const getClient = () =>
-      ({ auth: { getUser }, functions: { invoke } }) as unknown as ReturnType<
+      ({ auth: { getSession }, functions: { invoke } }) as unknown as ReturnType<
         typeof import("../../src/lib/supabase/browser").getSupabaseBrowserClient
       >;
-    return { getUser, invoke, submit: createRoundAssignmentTransport(getClient) };
+    return { getSession, invoke, submit: createRoundAssignmentTransport(getClient) };
   }
   it("uses the shared authenticated client, real UUIDs and validated receipt counts", async () => {
     const { submit, invoke } = setup();
@@ -102,9 +102,9 @@ describe("live assignment transport and candidate boundary", () => {
     });
   });
   it("does not invoke for invalid input or expired session", async () => {
-    const { submit, invoke, getUser } = setup();
+    const { submit, invoke, getSession } = setup();
     expect(await submit("demo-round", [first.id])).toMatchObject({ code: "INVALID_INPUT" });
-    getUser.mockResolvedValue({ data: { user: null }, error: { status: 401 } });
+    getSession.mockResolvedValue({ data: { session: null }, error: { status: 401 } });
     expect(await submit(roundId, [first.id])).toMatchObject({ code: "SIGN_IN_REQUIRED" });
     expect(invoke).not.toHaveBeenCalled();
   });
