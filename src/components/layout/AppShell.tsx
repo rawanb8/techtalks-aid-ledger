@@ -41,8 +41,8 @@ export function AppShell({ children, role, user, sessionActions, navCounts }: Ap
   const wasOpen = useRef(false);
 
   function toggleSidebar() {
-    // Below the lg breakpoint the toggle opens a drawer; above it, it collapses the sidebar.
-    if (isDesktop) setCollapsed((value) => !value);
+    // The media query may have changed before React receives its change event.
+    if (isDesktopViewport()) setCollapsed((value) => !value);
     else setDrawerOpen(true);
   }
 
