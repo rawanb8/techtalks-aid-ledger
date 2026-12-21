@@ -12,6 +12,12 @@ const staff = {
 const roleLabel = (info: TestInfo) =>
   info.project.name === "volunteer" ? "Volunteer" : "Coordinator";
 
+const registrationHeaders = {
+  ...corsHeaders,
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": `${corsHeaders["Access-Control-Allow-Headers"]}, idempotency-key`,
+};
+
 test.beforeEach(async ({ page, context }, testInfo) => {
   // Directory reads use synthetic authorized rows, never a hosted beneficiary table.
   await page.route("**/rest/v1/beneficiaries?**", (route) =>
@@ -137,6 +143,21 @@ test("registration preserves details on Back and displays the mocked saved resul
 }, testInfo) => {
   let saved = false;
   let reads = 0;
+  let submissions = 0;
+  let receiptReads = 0;
+  let requestKey: string;
+  const receipt = {
+    success: true,
+    data: {
+      id: "d3cf6deb-a027-4017-a28c-85e63faf9ff4",
+      family_name: "Haddad Family",
+      status: "active",
+      qr_token: "11a0de74-fcfd-43bd-99b7-b8a56cb6f7b6",
+      possible_duplicates: [
+        { beneficiary_id: "06a270a0-ad12-414e-88cf-883732d1e99c", review_status: "pending" },
+      ],
+    },
+  };
   await page.route("**/rest/v1/beneficiaries?**", (route) => {
     reads++;
     return route.fulfill({
@@ -158,30 +179,31 @@ test("registration preserves details on Back and displays the mocked saved resul
   await expect(page.getByText("No beneficiaries yet")).toBeVisible();
   const readsBeforeRegistration = reads;
   await page.route("**/functions/v1/register-beneficiary", async (route) => {
-    const headers = { ...corsHeaders, "Access-Control-Allow-Methods": "POST, OPTIONS" };
+    const headers = registrationHeaders;
     if (route.request().method() === "OPTIONS") {
       await route.fulfill({ status: 204, headers });
       return;
     }
-    expect(route.request().method()).toBe("POST");
     expect(Boolean(route.request().headers().authorization?.startsWith("Bearer "))).toBe(true);
+    const key = route.request().headers()["idempotency-key"];
+    expect(key).toMatch(/^[0-9a-f-]{36}$/i);
+    if (route.request().method() === "GET") {
+      expect(saved).toBe(true);
+      expect(key).toBe(requestKey);
+      expect(route.request().postData()).toBeNull();
+      receiptReads++;
+      await route.fulfill({ status: 200, headers, json: receipt });
+      return;
+    }
+    expect(route.request().method()).toBe("POST");
     expect(route.request().postDataJSON()).toEqual({ family_name: "Haddad", area: "Tripoli" });
+    submissions++;
+    requestKey = key;
     saved = true;
     await route.fulfill({
       status: 201,
       headers,
-      json: {
-        success: true,
-        data: {
-          id: "d3cf6deb-a027-4017-a28c-85e63faf9ff4",
-          family_name: "Haddad Family",
-          status: "active",
-          qr_token: "11a0de74-fcfd-43bd-99b7-b8a56cb6f7b6",
-          possible_duplicates: [
-            { beneficiary_id: "06a270a0-ad12-414e-88cf-883732d1e99c", review_status: "pending" },
-          ],
-        },
-      },
+      json: receipt,
     });
   });
   await page.goto(ROUTES.registerHousehold);
@@ -204,6 +226,7 @@ test("registration preserves details on Back and displays the mocked saved resul
   await expect(result).not.toContainText("11a0de74-fcfd-43bd-99b7-b8a56cb6f7b6");
   const qrCard = page.getByRole("img", { name: "Household pickup QR card" });
   await expect(qrCard).toHaveAttribute("src", /^data:image\/png;base64,/);
+  const originalQr = (await qrCard.getAttribute("src"))!;
   await expect(result).toContainText("Haddad Family was saved successfully.");
   await expect(result).toContainText("Possible duplicate matches (1). Pending coordinator review.");
   await page.setViewportSize({ width: 375, height: 900 });
@@ -225,7 +248,14 @@ test("registration preserves details on Back and displays the mocked saved resul
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Register household", exact: true })
     .click();
+  await expect(result).toHaveCount(0);
+  await page.getByRole("button", { name: "View last registration receipt" }).click();
   await expect(result).toBeVisible();
+  await expect(result).toContainText(receipt.data.id);
+  await expect(result).not.toContainText(receipt.data.qr_token);
+  await expect(qrCard).toHaveAttribute("src", originalQr);
+  expect(receiptReads).toBe(1);
+  expect(submissions).toBe(1);
   await page.getByRole("button", { name: "Register another household" }).click();
   await expect(page.getByRole("textbox", { name: "Family name" })).toHaveValue("");
 });
@@ -233,31 +263,67 @@ test("registration preserves details on Back and displays the mocked saved resul
 for (const failure of [400, 500, "network"] as const) {
   test(`registration preserves details after mocked ${failure} failure`, async ({ page }) => {
     let submissions = 0;
+    let statusReads = 0;
+    let requestKey: string;
+    const recoveredHousehold = {
+      id: "aaaaaaaa-0000-4000-8000-000000000004",
+      family_name: "Synthetic Test Household",
+      area: "Tripoli",
+      phone: null,
+      status: "active",
+    };
     // Model a saved household whose acknowledgement was lost. Finding the same
     // name remains evidence to investigate, not proof of this submission's success.
     await page.route("**/rest/v1/beneficiaries?**", (route) =>
       route.fulfill({
         headers: corsHeaders,
-        json:
-          failure !== 400 && submissions > 0
-            ? [
-                {
-                  id: "aaaaaaaa-0000-4000-8000-000000000004",
-                  family_name: "Synthetic Test Household",
-                  area: "Tripoli",
-                  phone: null,
-                  status: "active",
-                },
-              ]
-            : [],
+        json: failure !== 400 && submissions > 0 ? [recoveredHousehold] : [],
       }),
     );
     await page.route("**/functions/v1/register-beneficiary", async (route) => {
-      const headers = { ...corsHeaders, "Access-Control-Allow-Methods": "POST, OPTIONS" };
+      const headers = registrationHeaders;
       if (route.request().method() === "OPTIONS") {
         await route.fulfill({ status: 204, headers });
         return;
       }
+      expect(route.request().headers().authorization).toMatch(/^Bearer /);
+      const key = route.request().headers()["idempotency-key"];
+      expect(key).toMatch(/^[0-9a-f-]{36}$/i);
+      if (route.request().method() === "GET") {
+        expect(failure).not.toBe(400);
+        expect(key).toBe(requestKey);
+        expect(route.request().postData()).toBeNull();
+        statusReads++;
+        if (statusReads === 1) {
+          await route.fulfill({
+            status: 404,
+            headers,
+            json: { success: false, error: "No committed receipt found" },
+          });
+        } else {
+          await route.fulfill({
+            status: 200,
+            headers,
+            json: {
+              success: true,
+              data: {
+                id: recoveredHousehold.id,
+                family_name: recoveredHousehold.family_name,
+                status: recoveredHousehold.status,
+                qr_token: "bbbbbbbb-0000-4000-8000-000000000001",
+                possible_duplicates: [],
+              },
+            },
+          });
+        }
+        return;
+      }
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().postDataJSON()).toEqual({
+        family_name: recoveredHousehold.family_name,
+        area: recoveredHousehold.area,
+      });
+      requestKey = key;
       submissions++;
       if (failure === "network") await route.abort("connectionfailed");
       else
@@ -275,12 +341,20 @@ for (const failure of [400, 500, "network"] as const) {
     await page.getByRole("button", { name: "Continue to confirmation" }).click();
     const submit = page.getByRole("button", { name: "Register household", exact: true });
     await submit.click();
-    await expect(
-      page.getByRole("region", { name: "Confirm & register", exact: true }).getByRole("alert"),
-    ).toContainText("Your entries are still in this form.");
+    const notice = page
+      .getByRole("region", { name: "Confirm & register", exact: true })
+      .getByRole("status");
+    const message =
+      failure === 400
+        ? "The request was rejected. Check the original registration status before changing its details."
+        : failure === 500
+          ? "The server could not confirm registration. Use Check registration status before submitting again."
+          : "Connection interrupted. Registration may have been saved. Use Check registration status when connected.";
+    await expect(notice).toContainText(message);
     await expect(page.getByRole("status", { name: "Registration result" })).toHaveCount(0);
     await expect(page.getByText("Synthetic Test Household", { exact: true })).toBeVisible();
     if (failure === 400) {
+      await expect(notice).toContainText("Registration needs attention");
       await expect(submit).toBeEnabled();
       await page.getByRole("button", { name: "Back", exact: true }).click();
       await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -288,9 +362,14 @@ for (const failure of [400, 500, "network"] as const) {
         "Synthetic Test Household",
       );
       await expect(page.getByRole("textbox", { name: "Area" })).toHaveValue("Tripoli");
+      expect(statusReads).toBe(0);
     } else {
-      await expect(submit).toBeDisabled();
-      await expect(page.getByRole("button", { name: "Back", exact: true })).toBeDisabled();
+      await expect(notice).toContainText("Registration outcome unresolved");
+      await expect(submit).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Retry original registration" })).toBeEnabled();
+      await page.getByRole("button", { name: "Check registration status" }).click();
+      await expect(notice).toContainText("No committed receipt is visible yet");
+      expect(statusReads).toBe(1);
       await page.getByRole("link", { name: "Check beneficiaries", exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`${ROUTES.beneficiaries}$`));
       await expect(page.getByRole("searchbox", { name: "Search beneficiaries" })).toHaveValue(
@@ -304,7 +383,29 @@ for (const failure of [400, 500, "network"] as const) {
         .getByRole("navigation", { name: "Main navigation" })
         .getByRole("link", { name: "Register household", exact: true })
         .click();
-      await expect(submit).toBeDisabled();
+      await expect(
+        page.getByText("Registration outcome unresolved", { exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole("status", { name: "Registration result" })).toHaveCount(0);
+      await page
+        .getByRole("textbox", { name: "Family name" })
+        .fill("Different Synthetic Household");
+      await page.getByRole("button", { name: "Tripoli" }).click();
+      await page.getByRole("checkbox", { name: "Data consent received" }).check();
+      await page.getByRole("button", { name: "Preview duplicate check" }).click();
+      await page.getByRole("button", { name: "Continue to confirmation" }).click();
+      await page.getByRole("button", { name: "Retry original registration" }).click();
+      await expect(notice).toContainText("These details differ from the interrupted registration");
+      expect(submissions).toBe(1);
+      await page.getByRole("button", { name: "Check registration status" }).click();
+      const result = page.getByRole("status", { name: "Registration result" });
+      await expect(result).toContainText(recoveredHousehold.id);
+      await expect(result).toContainText("Household registered");
+      await expect(page.getByRole("img", { name: "Household pickup QR card" })).toHaveAttribute(
+        "src",
+        /^data:image\/png;base64,/,
+      );
+      expect(statusReads).toBe(2);
     }
     expect(submissions).toBe(1);
   });
