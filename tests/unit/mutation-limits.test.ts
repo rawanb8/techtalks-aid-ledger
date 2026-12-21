@@ -330,14 +330,19 @@ describe("review-duplicate handler", () => {
     expect(line).not.toContain("connection reset");
   });
 
-  it("keeps the CORS behaviour: open by default, exact origins when configured", async () => {
-    expect((await send()).headers.get("access-control-allow-origin")).toBe("*");
+  it("applies the shared origin rule (AID-229)", async () => {
+    const unlisted = await send(undefined, { origin: "https://evil.example.test" });
+    expect(unlisted.status).toBe(403);
+    expect(deps.verifyUser).not.toHaveBeenCalled();
+    expect(deps.review).not.toHaveBeenCalled();
+    const noOrigin = await send();
+    expect(noOrigin.status).toBe(200);
+    expect(noOrigin.headers.get("access-control-allow-origin")).toBeNull();
     deps.allowedOrigins = ["https://app.example.test"];
     const allowed = await send(undefined, { origin: "https://app.example.test" });
+    expect(allowed.status).toBe(200);
     expect(allowed.headers.get("access-control-allow-origin")).toBe("https://app.example.test");
     expect(allowed.headers.get("vary")).toBe("Origin");
-    const other = await send(undefined, { origin: "https://evil.example.test" });
-    expect(other.headers.get("access-control-allow-origin")).toBeNull();
   });
 });
 
@@ -357,7 +362,7 @@ describe("register-beneficiary limits", () => {
       recover: vi.fn(async () => ({ data: persisted, error: null })),
       rateLimit: vi.fn(async () => ({ allowed: true, retryAfter: 0 })),
     };
-    const handler = createRegistrationHandler(deps);
+    const handler = createRegistrationHandler({ allowedOrigins: [], ...deps });
     const post = (raw: string) =>
       handler(
         new Request("https://example.test/functions/v1/register-beneficiary", {

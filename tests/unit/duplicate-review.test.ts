@@ -29,7 +29,7 @@ const result: ReviewDuplicateResult = {
 // wires Auth, the RPC and the AID-228 quota; the quota is covered in
 // mutation-limits.test.ts). Auth/RPC responses are mocks: this is not a
 // PostgreSQL or RLS integration test.
-function loadHandler(allowedOrigins = ""): Handler {
+function loadHandler(allowedOrigins = "http://localhost:3000"): Handler {
   return createReviewDuplicateHandler({
     allowedOrigins: allowedOrigins
       .split(",")
@@ -151,7 +151,7 @@ describe("existing API-04 Edge handler (mocked Auth and RPC)", () => {
       );
       expect(response.status).toBe(200);
       expect(response.headers.get("cache-control")).toBe("no-store");
-      expect(response.headers.get("access-control-allow-origin")).toBe("*");
+      expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
       expect(rpc).toHaveBeenCalledExactlyOnceWith("review_duplicate", {
         p_review_id: reviewId,
         p_decision: decision,
@@ -236,7 +236,8 @@ describe("existing API-04 Edge handler (mocked Auth and RPC)", () => {
     const request = post({}, null);
     request.headers.set("Origin", "https://unlisted.example.test");
     const rejected = await handler(request);
-    expect(rejected.status).toBe(401);
+    // AID-229: an unlisted browser origin is refused before authentication.
+    expect(rejected.status).toBe(403);
     expect(rejected.headers.get("access-control-allow-origin")).toBeNull();
     expect(rejected.headers.get("vary")).toBe("Origin");
   });

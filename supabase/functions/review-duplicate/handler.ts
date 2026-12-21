@@ -12,6 +12,7 @@ import {
   retryAfterSeconds,
   type MutationRateLimit,
 } from "../_shared/mutation-rate-limit.ts";
+import { originPolicy } from "../_shared/origin-policy.ts";
 import { logSafeFailure } from "../_shared/safe-log.ts";
 
 export const REVIEW_BODY_LIMIT = 4 * 1024;
@@ -26,7 +27,7 @@ export interface ReviewDependencies {
     p_decision: string;
     p_reviewer: string;
   }): PromiseLike<{ data: unknown; error: unknown }>;
-  /** Empty list: any origin may call (requests are authorized by Bearer token). */
+  /** AID-229: exact browser origins (ALLOWED_ORIGINS). Other origins get 403. */
   allowedOrigins: string[];
   rateLimit?: MutationRateLimit;
   log?: (line: string) => void;
@@ -51,24 +52,9 @@ const SQL_ERRORS: Record<string, { status: number; error: string }> = {
 export function createReviewDuplicateHandler(deps: ReviewDependencies) {
   const log = deps.log ?? console.error;
 
-  function corsHeaders(req: Request): Record<string, string> {
-    const headers: Record<string, string> = {
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-      "Access-Control-Max-Age": "86400",
-    };
-    if (deps.allowedOrigins.length === 0) {
-      headers["Access-Control-Allow-Origin"] = "*";
-    } else {
-      const origin = req.headers.get("Origin") ?? "";
-      if (deps.allowedOrigins.includes(origin)) headers["Access-Control-Allow-Origin"] = origin;
-      headers["Vary"] = "Origin";
-    }
-    return headers;
-  }
-
   return async (req: Request): Promise<Response> => {
-    const cors = corsHeaders(req);
+    const policy = originPolicy(req, deps.allowedOrigins, "POST, OPTIONS");
+    const cors = policy.headers;
     const respond = (body: unknown, status: number, extra: Record<string, string> = {}) =>
       new Response(JSON.stringify(body), {
         status,
@@ -79,6 +65,10 @@ export function createReviewDuplicateHandler(deps: ReviewDependencies) {
           "Cache-Control": "no-store",
         },
       });
+
+    if (!policy.allowed) {
+      return respond({ success: false, error: SQL_ERRORS.AL403.error }, 403);
+    }
 
     // Browser preflight: no auth, no body.
     if (req.method === "OPTIONS") {

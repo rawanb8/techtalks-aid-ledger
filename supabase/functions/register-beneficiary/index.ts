@@ -1,6 +1,7 @@
 /// <reference lib="deno.ns" />
 import { createClient } from "@supabase/supabase-js";
 import { durableMutationLimit } from "../_shared/mutation-rate-limit.ts";
+import { parseAllowedOrigins } from "../_shared/origin-policy.ts";
 import { createRegistrationHandler } from "./handler.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -12,6 +13,7 @@ const admin = createClient(supabaseUrl, serviceRoleKey, {
 
 Deno.serve(
   createRegistrationHandler({
+    allowedOrigins: parseAllowedOrigins(Deno.env.get("ALLOWED_ORIGINS")),
     verifyUser: (token) => admin.auth.getUser(token),
     findStaff: (userId) => admin.from("users").select("role").eq("id", userId).maybeSingle(),
     register: (args) =>

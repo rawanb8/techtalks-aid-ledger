@@ -1,4 +1,3 @@
-import { corsHeaders } from "@supabase/supabase-js/cors";
 import {
   countFamilyNameCharacters,
   FAMILY_NAME_LIMIT,
@@ -10,6 +9,7 @@ import {
 
 import { readBoundedJsonBody } from "../_shared/distribution-http.ts";
 import { retryAfterSeconds, type MutationRateLimit } from "../_shared/mutation-rate-limit.ts";
+import { originPolicy } from "../_shared/origin-policy.ts";
 
 export const REGISTRATION_BODY_LIMIT = 8 * 1024;
 
@@ -22,6 +22,8 @@ interface RegistrationRpcArgs {
 }
 
 interface RegistrationDependencies {
+  /** AID-229: exact browser origins (ALLOWED_ORIGINS). Other origins get 403; none listed = no browser origin allowed. */
+  allowedOrigins?: string[];
   verifyUser(token: string): Promise<{
     data: { user: { id: string } | null };
     error: { status?: number } | null;
@@ -41,13 +43,9 @@ interface RegistrationDependencies {
 
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const normalizedPhonePattern = /^\+[1-9]\d{1,14}$/;
-const responseHeaders = {
-  ...corsHeaders,
-  "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers":
-    "authorization, apikey, content-type, x-client-info, idempotency-key",
-  "Cache-Control": "no-store",
-};
+const ALLOWED_METHODS = "POST, GET, DELETE, OPTIONS";
+const ALLOWED_HEADERS = "authorization, apikey, content-type, x-client-info, idempotency-key";
+const responseHeaders = { "Cache-Control": "no-store" };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -64,12 +62,12 @@ function validateRegistration(body: unknown): BeneficiaryRegistrationRequest | s
   const familyName = typeof family_name === "string" ? family_name.trim() : "";
   const familyNameLength = countFamilyNameCharacters(familyName);
   if (familyNameLength < FAMILY_NAME_MIN || familyNameLength > FAMILY_NAME_LIMIT) {
-    return "Family name must contain 2ÔÇô150 non-whitespace characters";
+    return "Family name must contain 2 to 150 non-whitespace characters";
   }
 
   const cleanArea = typeof area === "string" ? area.trim() : "";
   if (!cleanArea || Array.from(cleanArea).length > 100) {
-    return "Area must contain 1ÔÇô100 characters";
+    return "Area must contain 1 to 100 characters";
   }
 
   if (phone === undefined) return { family_name: familyName, area: cleanArea };
@@ -127,6 +125,7 @@ function serverFailure(message: string) {
 }
 
 export function createRegistrationHandler({
+  allowedOrigins = [],
   verifyUser,
   findStaff,
   register,
@@ -134,7 +133,18 @@ export function createRegistrationHandler({
   cancel,
   rateLimit,
 }: RegistrationDependencies) {
+  // AID-229: the same origin rule as the other browser-facing functions, applied
+  // to every response (including preflight and errors).
   return async (req: Request) => {
+    const cors = originPolicy(req, allowedOrigins, ALLOWED_METHODS, ALLOWED_HEADERS);
+    const response = cors.allowed
+      ? await handle(req)
+      : failure(403, "You do not have permission to perform this action.");
+    for (const [name, value] of Object.entries(cors.headers)) response.headers.set(name, value);
+    return response;
+  };
+
+  async function handle(req: Request): Promise<Response> {
     if (req.method === "OPTIONS")
       return new Response(null, { status: 204, headers: responseHeaders });
     if (!["POST", "GET", "DELETE"].includes(req.method)) return failure(405, "Method not allowed");
@@ -241,5 +251,5 @@ export function createRegistrationHandler({
     } catch {
       return serverFailure("Unexpected registration error");
     }
-  };
+  }
 }
