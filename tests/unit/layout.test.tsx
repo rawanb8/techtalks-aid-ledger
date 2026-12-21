@@ -5,20 +5,16 @@ import { AppShell } from "../../src/components/layout/AppShell";
 import { ModuleCards } from "../../src/features/dashboard/components/ModuleCards";
 import { ROUTES, assignmentHref, distributionHref } from "../../src/config/routes";
 
+import { mockMatchMedia } from "../setup";
+
 const navigation = vi.hoisted(() => ({ pathname: "/beneficiaries/register" }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
 }));
 
-function setDesktop(desktop: boolean) {
-  window.matchMedia = vi
-    .fn()
-    .mockImplementation(() => ({ matches: desktop })) as unknown as typeof window.matchMedia;
-}
-
 beforeEach(() => {
-  setDesktop(true);
+  mockMatchMedia(true);
   navigation.pathname = ROUTES.registerHousehold;
 });
 afterEach(() => cleanup());
@@ -128,7 +124,7 @@ describe("Top bar", () => {
 
 describe("Mobile drawer", () => {
   it("opens, moves focus in, and closes with Escape", () => {
-    setDesktop(false);
+    mockMatchMedia(false);
     renderShell();
     const toggle = screen.getByRole("button", { name: /toggle navigation/i });
     fireEvent.click(toggle);
