@@ -8,6 +8,11 @@ import {
   type BeneficiaryRegistrationResponse,
 } from "../_shared/beneficiary-registration.ts";
 
+import { readBoundedJsonBody } from "../_shared/distribution-http.ts";
+import { retryAfterSeconds, type MutationRateLimit } from "../_shared/mutation-rate-limit.ts";
+
+export const REGISTRATION_BODY_LIMIT = 8 * 1024;
+
 interface RegistrationRpcArgs {
   p_family_name: string;
   p_area: string;
@@ -30,6 +35,7 @@ interface RegistrationDependencies {
     p_actor: string;
     p_idempotency_key: string;
   }): PromiseLike<{ data: unknown; error: unknown }>;
+  rateLimit?: MutationRateLimit;
   register(args: RegistrationRpcArgs): PromiseLike<{ data: unknown; error: unknown }>;
 }
 
@@ -58,12 +64,12 @@ function validateRegistration(body: unknown): BeneficiaryRegistrationRequest | s
   const familyName = typeof family_name === "string" ? family_name.trim() : "";
   const familyNameLength = countFamilyNameCharacters(familyName);
   if (familyNameLength < FAMILY_NAME_MIN || familyNameLength > FAMILY_NAME_LIMIT) {
-    return "Family name must contain 2–150 non-whitespace characters";
+    return "Family name must contain 2ÔÇô150 non-whitespace characters";
   }
 
   const cleanArea = typeof area === "string" ? area.trim() : "";
   if (!cleanArea || Array.from(cleanArea).length > 100) {
-    return "Area must contain 1–100 characters";
+    return "Area must contain 1ÔÇô100 characters";
   }
 
   if (phone === undefined) return { family_name: familyName, area: cleanArea };
@@ -106,12 +112,13 @@ function respond(
     | BeneficiaryRegistrationResponse
     | { success: true; data: { status: "cancelled"; request_key: string } },
   status: number,
+  extra: Record<string, string> = {},
 ) {
-  return Response.json(body, { status, headers: responseHeaders });
+  return Response.json(body, { status, headers: { ...responseHeaders, ...extra } });
 }
 
-function failure(status: number, error: string) {
-  return respond({ success: false, error }, status);
+function failure(status: number, error: string, extra: Record<string, string> = {}) {
+  return respond({ success: false, error }, status, extra);
 }
 
 function serverFailure(message: string) {
@@ -125,6 +132,7 @@ export function createRegistrationHandler({
   register,
   recover,
   cancel,
+  rateLimit,
 }: RegistrationDependencies) {
   return async (req: Request) => {
     if (req.method === "OPTIONS")
@@ -180,14 +188,28 @@ export function createRegistrationHandler({
         return respond({ success: true, data: registration }, 200);
       }
 
-      let body: unknown;
-      try {
-        body = await req.json();
-      } catch {
-        return failure(400, "Invalid JSON body");
+      if (rateLimit) {
+        let limit: { allowed: boolean; retryAfter: number };
+        try {
+          limit = await rateLimit(userId);
+        } catch {
+          return serverFailure("Registration rate limiter unavailable");
+        }
+        if (!limit.allowed) {
+          return failure(429, "Too many registrations. Wait a minute and try again.", {
+            "Retry-After": retryAfterSeconds(limit.retryAfter),
+          });
+        }
       }
 
-      const input = validateRegistration(body);
+      const read = await readBoundedJsonBody(req, REGISTRATION_BODY_LIMIT);
+      if (!read.valid) {
+        return read.status === 413
+          ? failure(413, "Request body too large")
+          : failure(400, "Invalid JSON body");
+      }
+
+      const input = validateRegistration(read.body);
       if (typeof input === "string") return failure(400, input);
 
       const { data, error } = await register({

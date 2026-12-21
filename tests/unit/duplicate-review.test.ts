@@ -1,7 +1,4 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -9,6 +6,7 @@ import type {
   ReviewDuplicateResponse,
   ReviewDuplicateResult,
 } from "../../src/types/duplicate-review";
+import { createReviewDuplicateHandler } from "../../supabase/functions/review-duplicate/handler";
 
 type Handler = (request: Request) => Promise<Response>;
 const getUser = vi.fn();
@@ -27,45 +25,20 @@ const result: ReviewDuplicateResult = {
   matched_status: "active",
 };
 
-// Exercise the existing Deno entry point unchanged. The installed TypeScript
-// compiler erases types; only the Supabase SDK import and Deno host are replaced.
-// Auth/RPC responses are mocks: this is not a PostgreSQL or RLS integration test.
-const source = readFileSync(
-  new URL("../../supabase/functions/review-duplicate/index.ts", import.meta.url),
-  "utf8",
-);
-const compiled = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-
+// Exercise the API-04 handler that the Deno entry point serves (index.ts only
+// wires Auth, the RPC and the AID-228 quota; the quota is covered in
+// mutation-limits.test.ts). Auth/RPC responses are mocks: this is not a
+// PostgreSQL or RLS integration test.
 function loadHandler(allowedOrigins = ""): Handler {
-  let handler: Handler | undefined;
-  runInNewContext(compiled, {
-    exports: {},
-    Response,
-    console: { error: serverErrors },
-    require: (name: string) => {
-      if (name !== "npm:@supabase/supabase-js@2") throw new Error(`Unexpected import: ${name}`);
-      return { createClient: () => ({ auth: { getUser }, rpc }) };
-    },
-    Deno: {
-      env: {
-        get: (name: string) => {
-          const values: Record<string, string> = {
-            SUPABASE_URL: "https://example.test",
-            SUPABASE_SERVICE_ROLE_KEY: "synthetic-server-key",
-            ALLOWED_ORIGINS: allowedOrigins,
-          };
-          return values[name];
-        },
-      },
-      serve: (callback: Handler) => {
-        handler = callback;
-      },
-    },
+  return createReviewDuplicateHandler({
+    allowedOrigins: allowedOrigins
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+    verifyUser: (token) => getUser(token),
+    review: (args) => rpc("review_duplicate", args),
+    log: serverErrors,
   });
-  if (!handler) throw new Error("Review function did not register its handler");
-  return handler;
 }
 
 function post(

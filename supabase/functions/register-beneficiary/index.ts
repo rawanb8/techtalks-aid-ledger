@@ -1,5 +1,6 @@
 /// <reference lib="deno.ns" />
 import { createClient } from "@supabase/supabase-js";
+import { durableMutationLimit } from "../_shared/mutation-rate-limit.ts";
 import { createRegistrationHandler } from "./handler.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -20,5 +21,6 @@ Deno.serve(
       ),
     recover: (args) => admin.rpc("recover_registration_receipt", args),
     cancel: (args) => admin.rpc("cancel_registration_request", args),
+    rateLimit: durableMutationLimit((fn, args) => admin.rpc(fn, args), "register"),
   }),
 );
