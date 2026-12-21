@@ -54,6 +54,13 @@ export function PickupQrCard({ token }: { token: string }) {
       <figcaption className="mt-1 text-sm">
         Keep this code with the household’s pickup card.
       </figcaption>
+      <a
+        className="mt-2 inline-flex min-h-11 items-center underline"
+        href={result.url}
+        download="aidledger-pickup-qr.png"
+      >
+        Download QR (PNG)
+      </a>
     </figure>
   );
 }
