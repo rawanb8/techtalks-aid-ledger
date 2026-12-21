@@ -123,6 +123,22 @@ describe("Top bar", () => {
 });
 
 describe("Mobile drawer", () => {
+  it("uses the current viewport when activated before the resize subscription updates", () => {
+    renderShell();
+    const toggle = screen.getByRole("button", { name: /toggle navigation/i });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    // The media query can change before its change event reaches React.
+    mockMatchMedia(false);
+    toggle.focus();
+    fireEvent.click(toggle);
+
+    expect(screen.getByRole("dialog", { name: /navigation menu/i })).toBeVisible();
+    expect(screen.getByRole("button", { name: /close navigation menu/i })).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(toggle).toHaveFocus();
+  });
   it("opens, moves focus in, and closes with Escape", () => {
     mockMatchMedia(false);
     renderShell();

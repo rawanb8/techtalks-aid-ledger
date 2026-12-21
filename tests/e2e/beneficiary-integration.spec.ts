@@ -71,6 +71,12 @@ test("both staff roles can search authorized records and recover directory state
   });
   await page.route("**/rest/v1/beneficiaries?**", async (route) => {
     expect(route.request().headers().authorization).toMatch(/^Bearer /);
+    const fields = new URL(route.request().url()).searchParams.get("select")?.split(",");
+    expect(fields).toEqual(
+      info.project.name === "coordinator"
+        ? ["id", "family_name", "area", "phone", "status"]
+        : ["id", "family_name", "area", "status"],
+    );
     if (state === "loading") await gate;
     if (state === "error")
       return route.fulfill({
@@ -104,7 +110,14 @@ test("both staff roles can search authorized records and recover directory state
   ).toBeVisible();
   for (const status of ["active", "inactive", "duplicate"])
     await expect(page.getByText(status, { exact: true })).toBeVisible();
-  await expect(page.getByText("Not provided")).toBeVisible();
+  if (info.project.name === "coordinator") {
+    await expect(page.getByText("Not provided")).toBeVisible();
+    await expect(page.getByText(original.phone)).toHaveCount(2);
+  } else {
+    await expect(page.getByText("Phone", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Not provided")).toHaveCount(0);
+    await expect(page.getByText(original.phone)).toHaveCount(0);
+  }
   const search = page.getByRole("searchbox", { name: "Search beneficiaries" });
   const statusFilter = page.getByRole("combobox", { name: "Household status" });
   await statusFilter.selectOption("inactive");
