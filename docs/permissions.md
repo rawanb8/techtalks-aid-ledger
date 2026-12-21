@@ -38,7 +38,7 @@ service role, so the browser can't call them directly and skip the Edge Function
 | Table / view | Volunteer | Coordinator |
 | --- | --- | --- |
 | `users` | Own profile | All staff profiles |
-| `beneficiaries` | All (current grant; exceeds release requirements) | All (current grant; exceeds release requirements) |
+| `beneficiaries` | All rows, directory columns only; no QR token or matching fields (AID-226) | All rows, directory columns only; no QR token or matching fields (AID-226) |
 | `duplicate_reviews`, `duplicate_review_details` | None | All |
 | `distribution_rounds` | Active rounds | All |
 | `round_items` | None | All |

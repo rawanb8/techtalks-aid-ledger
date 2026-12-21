@@ -12,7 +12,13 @@ const verifyUser = vi.fn<Dependencies["verifyUser"]>();
 const findStaff = vi.fn<Dependencies["findStaff"]>();
 const register = vi.fn<Dependencies["register"]>();
 const recover = vi.fn<Dependencies["recover"]>();
-const handler = createRegistrationHandler({ verifyUser, findStaff, register, recover });
+const handler = createRegistrationHandler({
+  allowedOrigins: ["http://localhost:3000"],
+  verifyUser,
+  findStaff,
+  register,
+  recover,
+});
 
 const requestData = { family_name: "Hassan Family", area: "Beirut" };
 const persisted: BeneficiaryRegistrationData = {
@@ -56,8 +62,8 @@ describe("registration authentication and permissions", () => {
     );
 
     expect(response.status).toBe(204);
-    expect(response.headers.get("access-control-allow-origin")).toBe("*");
-    expect(response.headers.get("access-control-allow-methods")).toBe("POST, GET, OPTIONS");
+    expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
+    expect(response.headers.get("access-control-allow-methods")).toBe("POST, GET, DELETE, OPTIONS");
     expect(response.headers.get("access-control-allow-headers")).toContain("authorization");
     expect(verifyUser).not.toHaveBeenCalled();
     expect(register).not.toHaveBeenCalled();
@@ -128,7 +134,8 @@ describe("registration authentication and permissions", () => {
       const response = await post({ ...requestData, registered_by: "frontend-supplied-id" });
 
       expect(response.status).toBe(201);
-      expect(response.headers.get("access-control-allow-origin")).toBe("*");
+      // AID-229: no Origin header (not a browser request), so no CORS grant.
+      expect(response.headers.get("access-control-allow-origin")).toBeNull();
       expect(response.headers.get("cache-control")).toBe("no-store");
       expect(await response.json()).toEqual({ success: true, data: persisted });
       expect(register).toHaveBeenCalledExactlyOnceWith({

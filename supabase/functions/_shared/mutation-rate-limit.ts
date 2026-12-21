@@ -10,7 +10,8 @@ export type MutationOperation =
   | "change_status"
   | "create_round"
   | "assign_round"
-  | "manage_round";
+  | "manage_round"
+  | "qr_retrieval";
 
 export type RpcCaller = (
   fn: "consume_mutation_rate_limit",
