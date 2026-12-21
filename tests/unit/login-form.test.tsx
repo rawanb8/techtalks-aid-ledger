@@ -12,12 +12,16 @@ const mocks = vi.hoisted(() => ({
   signInWithOAuth: vi.fn(),
   signInWithPassword: vi.fn(),
   signOut: vi.fn(),
+  navigateAfterLogout: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }),
 }));
 vi.mock("../../src/lib/supabase/browser", () => ({
   getSupabaseBrowserClient: () => ({ auth: mocks }),
+}));
+vi.mock("../../src/features/auth/logout-navigation", () => ({
+  navigateAfterLogout: mocks.navigateAfterLogout,
 }));
 beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
@@ -112,16 +116,15 @@ it("allows sign-in again after returning from Google with the browser Back butto
   expect(screen.queryByRole("status")).toBeNull();
 });
 
-it("signs out with the existing scope and refreshes the login page", async () => {
+it("signs out with the existing scope and navigates fully to login", async () => {
   mocks.signOut.mockResolvedValue({ error: null });
   const marker = "aidledger:distribution-create:pending:synthetic";
   sessionStorage.setItem(marker, "pending");
   render(<LogoutButton />);
   fireEvent.click(screen.getByRole("button", { name: "Log out" }));
 
-  await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce());
+  await waitFor(() => expect(mocks.navigateAfterLogout).toHaveBeenCalledOnce());
   expect(mocks.signOut).toHaveBeenCalledWith();
-  expect(mocks.replace).toHaveBeenCalledWith("/login");
   expect(sessionStorage.getItem(marker)).toBeNull();
 });
 
@@ -138,10 +141,11 @@ it("shows a logout failure without navigating away and allows a successful retry
   expect(screen.queryByText(/private Auth details/)).toBeNull();
   expect(mocks.replace).not.toHaveBeenCalled();
   expect(mocks.refresh).not.toHaveBeenCalled();
+  expect(mocks.navigateAfterLogout).not.toHaveBeenCalled();
 
   const retry = screen.getByRole("button", { name: "Log out" });
   expect(retry).toBeEnabled();
   fireEvent.click(retry);
-  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/login"));
+  await waitFor(() => expect(mocks.navigateAfterLogout).toHaveBeenCalledOnce());
   expect(mocks.signOut).toHaveBeenCalledTimes(2);
 });

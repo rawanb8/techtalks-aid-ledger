@@ -1,7 +1,7 @@
 import { navigation } from "../helpers/distribution-test-app";
 import { Component, type ReactNode } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSearchParams } from "next/navigation";
 import DistributionsLoading from "../../app/(dashboard)/distributions/loading";
 import DashboardLoading from "../../app/(dashboard)/loading";
@@ -15,6 +15,13 @@ import { DistributionCreation } from "../helpers/DemoDistributionCreation";
 import { MOCK_BENEFICIARIES } from "../../src/features/distributions/mock-beneficiaries";
 
 const pool = MOCK_BENEFICIARIES.slice(0, 5);
+beforeEach(() => {
+  window.matchMedia = vi.fn().mockImplementation(() => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as typeof window.matchMedia;
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();

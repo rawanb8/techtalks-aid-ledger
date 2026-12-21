@@ -12,9 +12,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 function setDesktop(desktop: boolean) {
-  window.matchMedia = vi
-    .fn()
-    .mockImplementation(() => ({ matches: desktop })) as unknown as typeof window.matchMedia;
+  window.matchMedia = vi.fn().mockImplementation(() => ({
+    matches: desktop,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
 }
 
 beforeEach(() => {

@@ -2,8 +2,8 @@
 
 import { useRef, useState } from "react";
 import { LoadingSpinner } from "../../components/ui/LoadingState";
-import { ROUTES } from "../../config/routes";
 import { getSupabaseBrowserClient } from "../../lib/supabase/browser";
+import { navigateAfterLogout } from "./logout-navigation";
 
 export function LogoutButton() {
   const submissionPending = useRef(false);
@@ -38,7 +38,7 @@ export function LogoutButton() {
     }
     // Discard preserved route/layout state before another staff member signs in.
     // A client navigation can restore the old menu's pending logout state.
-    window.location.replace(ROUTES.login);
+    navigateAfterLogout();
   }
 
   return (
