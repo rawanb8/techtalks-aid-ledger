@@ -158,6 +158,8 @@ for (const scenario of ["first and repeated", "lost response"] as const) {
     );
     await page.goto("/verify");
     await expect(page.getByLabel("Active distribution round")).toHaveValue(roundId);
+    await expect(page.getByText("Upload QR image", { exact: true })).toHaveCount(0);
+    await expect(page.locator('input[type="file"]')).toHaveCount(0);
     await page.getByRole("button", { name: "Start scanner" }).click();
     await expect(page.getByRole("heading", { name: "Review eligible assignment" })).toBeFocused();
     await expect(page.getByText("Synthetic Cedar")).toBeVisible();
