@@ -11,7 +11,6 @@ import { refreshDistributionReads } from "../distributions/distribution-invalida
 import { useDistributionRead } from "../distributions/use-distribution-reads";
 import { PickupCamera } from "./PickupCamera";
 import { pickupErrors, requestPickup, type PickupMode } from "./pickup-api";
-import { decodeQrImage } from "./pickup-image";
 
 type RoundOption = { id: string; name: string };
 type Attempt = { round: RoundOption; token: string };
@@ -84,8 +83,6 @@ function PickupFlow({ userId, initialRoundId }: { userId: string; initialRoundId
   const [choice, setChoice] = useState(initialRoundId ?? "");
   const [flow, setFlow] = useState<Flow>({ step: "ready" });
   const [waiting, setWaiting] = useState(false);
-  const [imageBusy, setImageBusy] = useState(false);
-  const [imageError, setImageError] = useState<string>();
   const actionLock = useRef(false);
   const cooldown = useRef(0);
   const eligibleHeading = useRef<HTMLHeadingElement>(null);
@@ -145,19 +142,6 @@ function PickupFlow({ userId, initialRoundId }: { userId: string; initialRoundId
       step: "error",
       message: message ?? "Could not check eligibility. Scan again when connected.",
     });
-  }
-
-  async function uploadImage(file: File, round: RoundOption) {
-    setImageBusy(true);
-    setImageError(undefined);
-    try {
-      const token = await decodeQrImage(file);
-      await run("check", { round, token });
-    } catch (error) {
-      setImageError(error instanceof Error ? error.message : "Could not read the QR image.");
-    } finally {
-      setImageBusy(false);
-    }
   }
 
   return (
@@ -220,31 +204,14 @@ function PickupFlow({ userId, initialRoundId }: { userId: string; initialRoundId
         {(flow.step === "ready" ||
           flow.step === "error" ||
           (flow.step === "eligible" && flow.attempt.round.id !== selected?.id)) && (
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <Button
-              disabled={!selected || waiting || imageBusy}
-              onClick={() => setFlow({ step: "camera" })}
-            >
-              Start scanner
-            </Button>
-            <label className="inline-flex min-h-11 cursor-pointer items-center underline">
-              Upload QR image
-              <input
-                className="sr-only"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                disabled={!selected || waiting || imageBusy}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (file && selected) void uploadImage(file, selected);
-                }}
-              />
-            </label>
-          </div>
+          <Button
+            className="mt-4"
+            disabled={!selected || waiting}
+            onClick={() => setFlow({ step: "camera" })}
+          >
+            Start scanner
+          </Button>
         )}
-        {imageBusy && <p role="status">Reading QR image...</p>}
-        {imageError && <p role="alert">{imageError}</p>}
       </Card>
       {flow.step === "busy" && (
         <p role="status">
