@@ -249,6 +249,37 @@ test("registration preserves details on Back and displays the mocked saved resul
     .getByRole("link", { name: "Register household", exact: true })
     .click();
   await expect(result).toHaveCount(0);
+  await expect(qrCard).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Family name" })).toHaveValue("");
+  expect(receiptReads).toBe(0);
+  if (process.env.AIDLEDGER_REGISTRATION_UI_TEST) {
+    const originalSession = (await page.context().cookies()).find(
+      (cookie) => cookie.name === "sb-127-auth-token",
+    )!;
+    const otherRole = testInfo.project.name === "coordinator" ? "volunteer" : "coordinator";
+    const response = await page.request.post(
+      `http://127.0.0.1:54329/auth/v1/token?role=${otherRole}`,
+    );
+    const otherSession = await response.json();
+    await page
+      .context()
+      .addCookies([
+        {
+          ...originalSession,
+          value: `base64-${Buffer.from(JSON.stringify(otherSession)).toString("base64url")}`,
+        },
+      ]);
+    await page.goto(ROUTES.registerHousehold);
+    await expect(page.getByRole("textbox", { name: "Family name" })).toHaveValue("");
+    await expect(result).toHaveCount(0);
+    await expect(qrCard).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "View last registration receipt" })).toHaveCount(
+      0,
+    );
+    expect(receiptReads).toBe(0);
+    await page.context().addCookies([originalSession]);
+    await page.goto(ROUTES.registerHousehold);
+  }
   await page.getByRole("button", { name: "View last registration receipt" }).click();
   await expect(result).toBeVisible();
   await expect(result).toContainText(receipt.data.id);

@@ -152,10 +152,12 @@ describe("beneficiary directory UI", () => {
   it("hides phone information without a coordinator ID", async () => {
     render(<BeneficiaryDirectory />);
     expect(await screen.findByText("Synthetic Cedar")).toBeVisible();
+    expect(mocks.select).toHaveBeenCalledWith("id, family_name, area, status");
     expect(screen.getByText("Synthetic Elm")).toBeVisible();
     expect(screen.queryByText("Phone", { exact: true })).not.toBeInTheDocument();
     expect(screen.queryByText("Not provided")).not.toBeInTheDocument();
     expect(screen.queryByText("+96170123456")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View QR card" })).not.toBeInTheDocument();
   });
   it("shows empty and failed states and offers a manual refresh", async () => {
     mocks.range.mockResolvedValueOnce({ data: [], error: null });

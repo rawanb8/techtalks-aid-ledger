@@ -113,10 +113,12 @@ test("both staff roles can search authorized records and recover directory state
   if (info.project.name === "coordinator") {
     await expect(page.getByText("Not provided")).toBeVisible();
     await expect(page.getByText(original.phone)).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "View QR card" })).toHaveCount(3);
   } else {
     await expect(page.getByText("Phone", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Not provided")).toHaveCount(0);
     await expect(page.getByText(original.phone)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "View QR card" })).toHaveCount(0);
   }
   const search = page.getByRole("searchbox", { name: "Search beneficiaries" });
   const statusFilter = page.getByRole("combobox", { name: "Household status" });
